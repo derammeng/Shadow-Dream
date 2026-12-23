@@ -37,6 +37,11 @@ export interface ShadowDreamBotOptions {
   configPath?: string;
   /** 默认 true；显式 false 可关闭文件监听。 */
   watchConfig?: boolean;
+  /**
+   * `set_restart` 的实际执行入口。core 只负责参数校验、去重与延迟；
+   * 进程重新拉起（CLI）或插件运行时重建（QQNT）由运行入口注入。
+   */
+  onRestart?: (delaySeconds: number) => void | Promise<void>;
 }
 
 export interface ConfigApplyResult {
@@ -62,6 +67,7 @@ const CORE_ACTIONS = [
   'get_cookies',
   'get_csrf_token',
   'get_credentials',
+  'set_restart',
 ] as const;
 
 /**
@@ -78,6 +84,7 @@ export class ShadowDreamBot implements ActionExecutor, WebUiHost {
   private readonly logger: Logger;
   private readonly configPath?: string;
   private readonly watchConfig: boolean;
+  private readonly onRestart?: (delaySeconds: number) => void | Promise<void>;
 
   private httpTransport: HttpTransport | null = null;
   private wsTransports: Array<{
@@ -90,6 +97,7 @@ export class ShadowDreamBot implements ActionExecutor, WebUiHost {
   private heartbeatTimer: NodeJS.Timeout | null = null;
   private running = false;
   private restarting = false;
+  private restartPending = false;
   private applyingConfig = false;
   private configWatcher: fs.StatWatcher | null = null;
   private lastAppliedConfig = '';
@@ -119,9 +127,10 @@ export class ShadowDreamBot implements ActionExecutor, WebUiHost {
     this.backend = options.backend;
     this.logger = options.logger;
     this.appName = options.appName ?? 'shadowdream';
-    this.appVersion = options.appVersion ?? '0.3.0';
+    this.appVersion = options.appVersion ?? '0.5.0';
     this.configPath = options.configPath;
     this.watchConfig = options.watchConfig !== false;
+    this.onRestart = options.onRestart;
     this.lastAppliedConfig = JSON.stringify(this.config);
   }
 
@@ -587,7 +596,7 @@ export class ShadowDreamBot implements ActionExecutor, WebUiHost {
     return (CORE_ACTIONS as readonly string[]).includes(action);
   }
 
-  private async executeCoreAction(action: string, _params: Record<string, unknown>): Promise<unknown> {
+  private async executeCoreAction(action: string, params: Record<string, unknown>): Promise<unknown> {
     switch (action) {
       case 'get_status': {
         if (this.backend.getStatus) {
@@ -627,6 +636,35 @@ export class ShadowDreamBot implements ActionExecutor, WebUiHost {
         return { token: 0 };
       case 'get_credentials':
         return { cookies: '', csrf_token: 0 };
+      case 'set_restart': {
+        if (!this.onRestart) {
+          throw ActionError.unsupported('当前运行入口没有注册重启入口，无法执行 set_restart');
+        }
+        if (this.restartPending) throw ActionError.badRequest('重启已在进行中，请稍候');
+        // 官方协议没有参数；`delay`（秒）是 Shadow Dream 的兼容扩展，
+        // 用于给 HTTP / WebSocket 响应留出返回时间。
+        const rawDelay = params.delay;
+        const delaySeconds = rawDelay === undefined || rawDelay === null ? 0.5 : Number(rawDelay);
+        if (!Number.isFinite(delaySeconds) || delaySeconds < 0 || delaySeconds > 300) {
+          throw ActionError.badRequest('delay 必须是 0 到 300 之间的秒数');
+        }
+        // 至少延迟 300ms，保证本次 action 的响应先发出去再真正重启。
+        const delayMs = Math.max(300, Math.round(delaySeconds * 1000));
+        const restart = this.onRestart;
+        this.restartPending = true;
+        this.logger.info(`${delayMs}ms 后执行重启（set_restart）`);
+        setTimeout(() => {
+          Promise.resolve()
+            .then(() => restart(delaySeconds))
+            .catch((error: unknown) => {
+              this.logger.error(`重启失败：${(error as Error)?.message ?? String(error)}`);
+            })
+            .finally(() => {
+              this.restartPending = false;
+            });
+        }, delayMs);
+        return {};
+      }
       default:
         throw ActionError.unsupported(`未知的 core action：${action}`);
     }

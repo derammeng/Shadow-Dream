@@ -42,8 +42,9 @@ QQNT 插件路径：
 ```text
 QQ 服务端
   → QQ 客户端 wrapper session
-  → NodeIKernelMsgListener.onRecvMsg / onRecvActiveMsg
-  → QqntBackend.onRawMessages
+  → NodeIKernelMsgListener（onRecvMsg / onRecvActiveMsg / onMsgInfoListUpdate / onMsgRecall）
+     + 灰条 / 群通知 / 好友请求 listener
+  → QqntBackend.onRawMessages / onMsgInfoListUpdate / 灰条与请求解析
   → convert.rawToEvent
   → ShadowDreamBot.dispatchEvent
   → WS 广播 / HTTP POST / WebUI 计数
@@ -52,9 +53,9 @@ QQ 服务端
 模拟器路径：
 
 ```text
-CLI / WebUI simulate
+CLI / WebUI simulate（支持 message / notice / request 三种 post_type）
   → MockBackend.simulate
-  → 生成真实的 OneBot message 事件
+  → 生成真实的 OneBot message / notice / request 事件并同步更新内存状态
   → ShadowDreamBot.dispatchEvent
   → 同上
 ```
@@ -65,10 +66,10 @@ CLI / WebUI simulate
 HTTP / WS 客户端
   → 传输层解析 { action, params, echo }
   → ShadowDreamBot.execute
-      ├─ core action：get_status / get_version_info / ...
+      ├─ core action：get_status / get_version_info / ... / set_restart
       └─ backend.call(action, params)
             ├─ MockBackend 改内存状态
-            └─ QqntBackend 调用 session.getXxxService()
+            └─ QqntBackend 调用 session.getXxxService() / 实验性 OIDB 通道
   → { status, retcode, data, echo }
 ```
 
@@ -94,6 +95,15 @@ interface Backend {
 ```
 
 失败统一抛 `ActionError(retcode, message)`，`ShadowDreamBot.execute` 会把它翻译成 OneBot 返回包。未实现的 action 返回 `1401`，参数错误返回 `100`，目标不存在返回 `1404`，内部错误返回 `1500`。
+
+## 重启钩子（`set_restart`）
+
+`set_restart` 是 core 公共 action（0.4 起），与后端无关：core 只负责参数校验、去重和延迟，真正的进程 / 运行时重建由运行入口注入的 `onRestart(delaySeconds)` 完成。
+
+- 参数：可选 `delay`（秒，Shadow Dream 兼容扩展；默认 `0.5`，允许 `0–300`）。非法值返回 `100`，重启已在进行中返回 `100`，入口没有注册 `onRestart` 返回 `1401`。
+- 时序：本次 action 至少延迟 `max(300ms, round(delay * 1000))` 才触发 `onRestart`，保证 HTTP / WebSocket 响应先回到客户端。
+- CLI（`npm run demo` / `start`）：停掉当前 bot，再用相同参数 `spawn` 一个新进程后退出旧进程。
+- QQNT 插件（`packages/qqnt/src/main.ts`）：`restartRuntime` 会停止旧 bot 与旧后端，重新读取配置并重建传输层、WebUI 与 `QqntBackend`，不会重启 QQ 本身。
 
 ## 消息 ID 映射
 
@@ -151,3 +161,5 @@ NapCat / SnowLuma 的 native 路线在 QQ 更新时最容易断：DLL 注入、`
 - 好友列表加载失败：只影响 `get_friend_list`；私聊发送仍可用 `uid` 解析缓存。
 - 发送消息 15 秒没有回传 ID：返回失败，避免客户端以为发送成功；带媒体的消息放宽到 60 秒（上传比文本慢）。
 - 媒体发送：图片 / 语音 / 视频 / 文件写给 QQ 的富媒体缓存目录后由 QQ 上传；拿不到缓存路径时退回临时目录并告警。视频封面用内置占位图，不做抽帧。
+- 0.4 扩展动作：QQNT 侧分为「稳定 wrapper」「尽力而为 / 实验性」「仅 mock 实现」三档。稳定项直接调用 QQ 的 JS API（戳一戳自 QQNT 3.2.36 起因走原生 `msgService.sendNudge` 也属稳定项，已在真机验证；旧版无 `sendNudge` 时回退实验性 OIDB `0xed3/1`）；其余实验项（群头衔、群文件 URL、匿名聊天、`get_group_at_all_remain`、群文件列表 / 容量等）缺少 wrapper 或 OIDB / ECDH 通道时返回 `1401`，调用被运行时拒绝返回 `1404`，QQ 业务错误或异常返回 `1500`；数据未就绪时返回空列表 / 缓存 / 静态回退而不是报错（`get_group_at_all_remain` 缺 wrapper 时为 `1401`，响应缺字段才回退 `10 / 10 / true`）。`get_group_honor_info`、`get_online_clients`、`get_unidirectional_friend_list` 是固定空占位 / 缓存 / `[]`，不会因缺少数据返回 `1404`；仅 mock 实现的 6 个动作（`set_group_anonymous_ban`、`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`、`set_qq_profile`、`set_qq_avatar`）在 QQNT 固定返回 `1401` 且不在其 `get_supported_actions` 中。mock 对自身支持的 68 个动作做内存状态模拟，个别查询同样为占位或部分数据。
+- 事件解析：QQNT 的拍一拍、群头衔、群名、好友 / 群请求等来自灰条和对应 listener；部分群成员变动仍可能因 QQ 版本或 protobuf 结构差异而缺失，以实际日志和最终支持矩阵为准。mock 支持通过 `simulate` 注入全部支持的事件。

@@ -8,6 +8,7 @@
 - PowerShell 5.1+（Windows）
 - QQNT + LiteLoaderQQNT（只有使用 `qqnt` 后端时需要）
 - Linux 无头运行另需 Xvfb，见 [docs/headless.md](docs/headless.md)
+- 或者使用 Docker 部署（可选，Linux 容器内自带 Xvfb / QQNT / LiteLoaderQQNT），见 [docs/docker.md](docs/docker.md)
 
 安装脚本不会自动安装 QQ、LiteLoaderQQNT、Xvfb 或 Koishi，只负责 Shadow Dream 本身；云端安装不需要本机安装 Git。
 
@@ -83,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/derammeng/Shadow-Dream/main/scripts
 | `--install-qq` | `SHADOWDREAM_QQ_URL` | 关闭 | 自动安装 Linux QQ（仅 Linux） |
 | `--install-litelloader` | `SHADOWDREAM_LITELOADER_URL` | 关闭 | 自动安装 LiteLoaderQQNT（仅 Linux） |
 | `--install-xvfb` | - | 关闭 | 自动安装 Xvfb / 运行库（仅 Linux） |
-| `--qq-url <url>` | `SHADOWDREAM_QQ_URL` | 官方下载页 | QQ deb/rpm 地址 |
+| `--qq-url <url>` | `SHADOWDREAM_QQ_URL` | 官方下载页 | QQ deb/rpm/AppImage 地址（也支持 `file://` 本地路径） |
 | `--liteloader-url <url>` | `SHADOWDREAM_LITELOADER_URL` | GitHub main | LiteLoaderQQNT 源码包 |
 | `--no-token` / `-NoToken` | - | - | 不生成 WebUI token |
 
@@ -101,6 +102,22 @@ curl -fsSL https://你的镜像/bootstrap.sh | bash -s -- \
 ```
 
 如果 `raw.githubusercontent.com` 或 GitHub Release 访问不稳定，可以先用镜像 / 代理下载 `bootstrap.sh`，再用 `--bundle-url`、`--archive-url` 指向可访问的安装包地址。
+
+## Docker 部署（可选）
+
+如果目标机器有 Docker Engine + Compose v2，推荐直接用容器运行完整的无头 QQNT，不需要在宿主机安装 Node、QQ 或 Xvfb：
+
+```bash
+cp .env.example .env          # 可选：修改 SHADOWDREAM_HTTP_PORT / SHADOWDREAM_WS_PORT / SHADOWDREAM_WEBUI_TOKEN
+docker compose up -d --build
+docker compose logs -f
+```
+
+- 首次启动日志会打印 WebUI 地址和 token；QQ 登录态、插件配置、账号都保存在 `./data`。
+- 默认映射 `3000` / `3001`；与 SnowLuma 等共用宿主机时在 `.env` 改成 `3100` / `3101` 等空闲端口。
+- 构建时默认读 QQ 官方下载页；链接失效或要固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage`（不入 git），或在 `.env` 设置 `SHADOWDREAM_QQ_URL`（deb / rpm / AppImage）。
+
+完整参数、数据目录、升级和排故见 [docs/docker.md](docs/docker.md)。
 
 ## 本地安装
 

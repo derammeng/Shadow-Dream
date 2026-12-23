@@ -130,6 +130,27 @@ test('rawToEvent 生成群消息事件与 sender.role', () => {
   assert.equal(event.self_id, 10001);
 });
 
+test('rawToEvent 把 com.tencent.multimsg ARK 转成 forward 段，普通 ARK 保留 json', () => {
+  const ctx = makeContext();
+  const multiArk = JSON.stringify({
+    app: 'com.tencent.multimsg',
+    meta: { detail: { resid: 'res-1', uniseq: 'u-1', news: [] } },
+  });
+  const event = convert.rawToEvent(raw({
+    msgId: '9001',
+    elements: [{ elementType: 10, elementId: 'ark-1', arkElement: { bytesData: multiArk } }],
+  }), ctx);
+  assert.deepEqual(event.message, [{ type: 'forward', data: { id: '9001' } }]);
+  assert.equal(event.raw_message, '[CQ:forward,id=9001]');
+
+  const plainArk = JSON.stringify({ app: 'com.tencent.structmsg', meta: {} });
+  const plain = convert.rawToEvent(raw({
+    msgId: '9002',
+    elements: [{ elementType: 10, elementId: 'ark-2', arkElement: { bytesData: plainArk } }],
+  }), ctx);
+  assert.deepEqual(plain.message, [{ type: 'json', data: { data: plainArk } }]);
+});
+
 test('reply 段通过 OneBot message_id 反查本地消息', () => {
   const ids = new core.MessageIdRegistry();
   const original = raw({ elements: [{ elementType: 1, elementId: '1', textElement: { content: '原消息', atType: 0 } }] });

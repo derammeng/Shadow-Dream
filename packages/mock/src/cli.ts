@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import readline from 'node:readline/promises';
+import { spawn } from 'node:child_process';
 import { stdin as input, stdout as output } from 'node:process';
 import {
   createLogger,
@@ -156,11 +157,26 @@ async function main(): Promise<void> {
 
   const logger = createLogger('Shadow Dream', config.logLevel);
   const backend = new MockBackend();
+  let restarting = false;
   const bot = new ShadowDreamBot({
     config,
     backend,
     logger,
     configPath: options.config,
+    // set_restart：停掉当前实例后拉起一个同参数的新进程，实现真正意义上的重启。
+    onRestart: async () => {
+      if (restarting) return;
+      restarting = true;
+      await bot.stop();
+      const child = spawn(process.execPath, process.argv.slice(1), {
+        detached: true,
+        stdio: 'inherit',
+        env: process.env,
+        cwd: process.cwd(),
+      });
+      child.unref();
+      process.exit(0);
+    },
   });
   await bot.start();
   printBanner(bot);

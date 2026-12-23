@@ -3,6 +3,8 @@
 Shadow Dream 的 core / mock 是纯 Node.js，**Linux 可以直接跑**，不需要 QQ。
 QQNT 插件后端需要 Linux 版 QQNT + LiteLoaderQQNT，属于实验性路径。
 
+希望免去手工安装，可直接使用 [Docker 部署](docker.md)。
+
 ## 1. 环境
 
 ```bash

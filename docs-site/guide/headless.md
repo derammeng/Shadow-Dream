@@ -2,6 +2,8 @@
 
 Linux QQ 是 Electron 应用，需要 X11。服务器上用 Xvfb 提供虚拟显示。
 
+不想手工准备 QQ、LiteLoaderQQNT 和 Xvfb，可以直接用 [Docker 部署](/guide/docker) 一键跑完整套。
+
 ## 一键启动
 
 仓库根目录的 `start-shadowdream.sh` 会自动完成：找 QQ、找 LiteLoader profile、构建/部署插件、启动 Xvfb + QQ、等待 WebUI 就绪并打印地址和 token。

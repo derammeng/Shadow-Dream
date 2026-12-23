@@ -49,6 +49,7 @@ export default defineConfig({
             { text: 'WebUI 与 token', link: '/guide/webui' },
             { text: 'QQNT 插件', link: '/guide/qqnt' },
             { text: 'Linux 无头运行', link: '/guide/headless' },
+            { text: 'Docker 部署', link: '/guide/docker' },
             { text: '接入 Koishi', link: '/guide/koishi' },
           ],
         },

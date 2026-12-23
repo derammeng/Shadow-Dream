@@ -84,6 +84,18 @@ LiteLoader.path.data
 
 检查 Koishi 的 `selfId` 是否等于真实 QQ 号。用 mock 的 `10001` 会导致发送账号不一致。
 
+## 0.4.0 新增动作报错
+
+- `1401`：当前后端没有这个动作，或缺少所需的 wrapper / OIDB / ECDH 通道。`set_restart` 在未注册重启钩子的运行入口会返回 `1401`；`set_group_anonymous_ban`、`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`、`set_qq_profile`、`set_qq_avatar` 在 QQNT 侧固定返回 `1401`（仅 mock 可用，且不在 QQNT 的 `supportedActions` 中）；QQNT 缺少对应 wrapper 方法（如 `setBuddyProfileLike`、`switchAnonymousChat`、`getGroupRemainAtTimes`）或 OIDB 通道时也返回 `1401`。此外 `get_record` 请求转码、媒体格式与源格式不一致，合并转发节点含 CQ 码字符串或嵌套 `node`，`get_forward_msg` 无法展开，也返回 `1401`。
+- `1404`：动作已接入，但运行时拒绝或目标不可用。QQNT 的戳一戳、群头衔、群文件 URL、匿名聊天（`switchAnonymousChat` 抛错时）等实验性 / 尽力而为能力被运行时拒绝时返回 `1404`；目标消息 / 成员 / 请求 / 文件找不到，媒体无法从本地路径或进程缓存解析，也返回 `1404`。注意：`get_group_honor_info`、`get_online_clients`、`get_unidirectional_friend_list`、`get_group_file_system_info` 在 QQNT 侧**不会**因缺少数据报 `1404`，而是返回空列表 / 缓存值 / 占位（`file_count: -1`）；群文件列表回调超时则返回空列表。
+- `1500`：后端内部错误或 QQ 返回业务错误，例如 OIDB 业务错误码、`send_like` / 表情回应 / 审批 / 群文件上传 / 合并转发失败。
+- `100`：参数不合法，例如 `set_restart` 的 `delay` 不在 0–300 秒或重启已在进行中、`send_like` 的 `times` 非法、QQNT 的 `set_friend_add_request` / `set_group_add_request` 找不到 `flag`；mock 中请求 `flag` 不存在返回 `1404`，`get_group_add_request` / `set_group_add_request` 传入的 `sub_type` 不是 `add` / `invite` 或与待处理请求不一致时返回 `100`。
+- `set_restart` 正常受理返回 `{ "status": "ok", "retcode": 0, "data": {} }`，随后在至少 300ms 后由 `onRestart` 钩子触发重启（`RetCode.ASYNC = 1` 与 `status: "async"` 为保留值，当前未使用）。
+- 审批方向：`set_friend_add_request` / `set_group_add_request` 的 `approve` 在 QQNT 缺省为**拒绝**、在 mock 缺省为**同意**，请始终显式传 `approve`。
+- `1401 当前运行入口没有注册重启入口，无法执行 set_restart`：用 `npm run demo` 启动的 CLI 与 QQNT 插件已接入重启钩子；自建嵌入式入口需要给 `ShadowDreamBot` 传 `onRestart`。
+
+完整的新增动作、mock 扩展查询与 QQNT 支持度见 [OneBot 11 API](/api/onebot)。
+
 ## 群列表是空的
 
 QQNT 后端的群列表是懒加载的；刚登录时 `get_group_list` 可能返回空。直接向已知群号发送消息可以正常工作。

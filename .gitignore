@@ -16,6 +16,12 @@ logs/
 *.log
 .env
 
+# Docker 构建时可选放入的本地 QQ 安装包（体积大，不入库）
+docker/qq/*
+!docker/qq/.gitkeep
+docker/liteloader/*
+!docker/liteloader/.gitkeep
+
 # 本地回退备份 / 文档站构建产物
 rollback/
 docs-site/.vitepress/cache/

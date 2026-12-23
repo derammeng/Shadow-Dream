@@ -1,9 +1,10 @@
 # 安装
 
-Shadow Dream 有两种安装方式：
+Shadow Dream 有三种安装方式：
 
 - **云端一键安装（推荐）**：下载精简安装包，自动安装依赖、构建并生成配置；
 - **本地安装**：已经 clone 了完整仓库时，直接运行仓库里的安装脚本。
+- **Docker 部署**：Linux 主机（或 Docker Desktop 的 Linux 容器模式）用容器直接跑完整 QQNT + LiteLoaderQQNT + Xvfb，见 [Docker 部署](/guide/docker)。
 
 ## 一键安装（推荐）
 
@@ -55,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/derammeng/Shadow-Dream/main/scripts
 - `--install-xvfb`：用 apt / dnf 安装 Xvfb 和 QQ 运行库；
 - 需要 root 或 sudo；已有 QQ 时 `--install-qq` 会跳过，不会覆盖。
 - 只加需要的参数即可；例如只自动装 Xvfb：`--install-xvfb`。
-- 如果 QQ 官方下载页的链接失效，用 `--qq-url` 指定可用 deb/rpm；刚推送代码时要等 Actions 更新 `install-latest` 后再用这些新参数。
+- 如果 QQ 官方下载页的链接失效，用 `--qq-url` 指定可用 deb/rpm/AppImage；刚推送代码时要等 Actions 更新 `install-latest` 后再用这些新参数。
 
 </details>
 
@@ -89,7 +90,7 @@ curl -fsSL https://raw.githubusercontent.com/derammeng/Shadow-Dream/main/scripts
 | `--install-qq` | `SHADOWDREAM_QQ_URL` | 关闭 | 自动安装 Linux QQ（仅 Linux，需 root/sudo） |
 | `--install-litelloader` | `SHADOWDREAM_LITELOADER_URL` | 关闭 | 自动安装 LiteLoaderQQNT 并注入 QQ（仅 Linux） |
 | `--install-xvfb` | - | 关闭 | 自动安装 Xvfb 和 QQ 运行库（仅 Linux） |
-| `--qq-url <url>` | `SHADOWDREAM_QQ_URL` | 官方下载页 | QQ deb/rpm 地址 |
+| `--qq-url <url>` | `SHADOWDREAM_QQ_URL` | 官方下载页 | QQ deb/rpm/AppImage 地址（也支持 `file://` 本地路径） |
 | `--liteloader-url <url>` | `SHADOWDREAM_LITELOADER_URL` | GitHub main | LiteLoaderQQNT 源码包 |
 | `--qq-dir <目录>` | `SHADOWDREAM_QQ_DIR` | `/opt/QQ` | QQ 安装目录 |
 | `--liteloader-dir <目录>` | `SHADOWDREAM_LITELOADER_DIR` | `~/.local/share/LiteLoaderQQNT` | LiteLoaderQQNT 目录 |
@@ -127,6 +128,18 @@ curl -fsSL https://你的镜像/bootstrap.sh | bash -s -- \
 ```
 
 如果 `raw.githubusercontent.com` 或 GitHub Release 访问不稳定，可以先把 `bootstrap.sh` 通过镜像 / 代理下载下来，再用 `--bundle-url`、`--archive-url` 指向能访问的安装包地址。
+
+## Docker 部署（可选）
+
+不想在宿主机上手工装 Node、QQ、LiteLoaderQQNT 和 Xvfb，可以用 Docker 一个容器跑完整套（含 WebUI 和登录二维码）：
+
+```bash
+cp .env.example .env          # 可选：修改宿主机端口 / WebUI token
+docker compose up -d --build
+docker compose logs -f
+```
+
+默认映射 `3000`（HTTP / WebUI）与 `3001`（WebSocket）；配置、QQ 登录态和账号都保存在 `./data`。官方下载地址不可用或要固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage`，或在 `.env` 设置 `SHADOWDREAM_QQ_URL`。详见 [Docker 部署](/guide/docker)。
 
 ## 环境要求
 

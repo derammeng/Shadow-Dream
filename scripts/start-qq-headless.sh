@@ -34,6 +34,19 @@ else
     exit 1
   fi
 
+  # 容器重启或上次异常退出可能留下 /tmp/.X99-lock（容器内 /tmp 不会随进程退出清空），
+  # Xvfb 会报 “Server is already active for display 99”。锁文件里的 PID 已不存在时清理掉，
+  # 避免容器重启后 QQ 因没有可用显示而退出。
+  X_DISPLAY_NUM="${DISPLAY_NUM#:}"
+  X_LOCK="/tmp/.X${X_DISPLAY_NUM}-lock"
+  if [[ -e "$X_LOCK" ]]; then
+    X_LOCK_PID="$(tr -dc '0-9' < "$X_LOCK" 2>/dev/null || true)"
+    if [[ -z "$X_LOCK_PID" ]] || ! kill -0 "$X_LOCK_PID" 2>/dev/null; then
+      echo "清理残留的 Xvfb 锁：$X_LOCK（PID ${X_LOCK_PID:-未知} 已不存在）"
+      rm -f "$X_LOCK" "/tmp/.X11-unix/X${X_DISPLAY_NUM}"
+    fi
+  fi
+
   # Xvfb 默认走 unix socket；如果 /tmp/.X11-unix 不是 1777（例如 WSLg
   # 创建成 777），Xvfb 无法 bind，则自动退到本地 TCP 显示。
   XVFB_TRANSPORT="${XVFB_TRANSPORT:-auto}"

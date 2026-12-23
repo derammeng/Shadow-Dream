@@ -180,6 +180,33 @@ export function messageToPlainText(message: MessageSegment[]): string {
       case 'reply':
         out += `[回复:${String(data.id ?? '')}]`;
         break;
+      case 'poke':
+        out += '[戳一戳]';
+        break;
+      case 'forward':
+        out += '[合并转发]';
+        break;
+      case 'share':
+        out += `[分享:${String(data.title ?? data.url ?? '')}]`;
+        break;
+      case 'music':
+        out += `[音乐:${String(data.title ?? data.id ?? '')}]`;
+        break;
+      case 'dice':
+        out += `[骰子:${String(data.result ?? data.id ?? '')}]`;
+        break;
+      case 'rps':
+        out += `[猜拳:${String(data.result ?? data.id ?? '')}]`;
+        break;
+      case 'contact':
+        out += `[名片:${String(data.id ?? data.qq ?? '')}]`;
+        break;
+      case 'location':
+        out += `[位置:${String(data.title ?? data.name ?? '')}]`;
+        break;
+      case 'markdown':
+        out += '[markdown]';
+        break;
       default:
         out += `[${segment.type}]`;
         break;

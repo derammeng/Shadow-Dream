@@ -1,6 +1,6 @@
 {
   "name": "@shadowdream/qqnt",
-  "version": "0.3.0",
+  "version": "0.5.0",
   "description": "Shadow Dream 的 LiteLoaderQQNT 插件后端：把 QQNT 消息翻译成 OneBot 11",
   "private": true,
   "type": "commonjs",
@@ -12,7 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@shadowdream/core": "^0.3.0",
+    "@shadowdream/core": "^0.5.0",
     "mpg123-decoder": "^1.0.3",
     "silk-wasm": "^3.7.1",
     "ws": "^8.18.0"

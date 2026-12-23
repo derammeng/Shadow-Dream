@@ -1,0 +1,32 @@
+# Shadow Dream Docker 部署（QQNT + LiteLoaderQQNT 无头运行）。
+#
+#   docker compose up -d --build
+#   docker compose logs -f
+#
+# 可复制 .env.example 为 .env 后修改端口和 WebUI token。
+services:
+  shadowdream:
+    build:
+      context: .
+      args:
+        QQ_URL: ${SHADOWDREAM_QQ_URL:-}
+        LITELOADER_URL: ${SHADOWDREAM_LITELOADER_URL:-}
+    image: shadowdream:local
+    container_name: shadowdream
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    shm_size: 1gb
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SHADOWDREAM_WEBUI_TOKEN: ${SHADOWDREAM_WEBUI_TOKEN:-}
+    ports:
+      - "${SHADOWDREAM_HTTP_PORT:-3000}:3000"
+      - "${SHADOWDREAM_WS_PORT:-3001}:3001"
+    volumes:
+      - ./data:/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

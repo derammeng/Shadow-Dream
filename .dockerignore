@@ -1,0 +1,22 @@
+# 构建上下文只需要源码和 docker/qq 下的可选本地 QQ 安装包。
+.git
+.gitignore
+.github
+.vs
+node_modules
+**/node_modules
+**/dist
+**/dist-cjs
+**/dist-test
+packages/qqnt/release
+docs-site/.vitepress/cache
+docs-site/.vitepress/dist
+rollback
+.tmp
+.edge-tmp*
+*.log
+.env
+data
+config/shadowdream.json
+config/*.local.json
+dist

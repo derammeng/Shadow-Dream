@@ -538,7 +538,7 @@ export const WEBUI_HTML = `<!doctype html>
       </nav>
       <div class="side-foot">
         <span id="side-dot" class="dot"></span>
-        <div><strong id="side-status">连接中</strong><small id="side-version">v0.3.0</small></div>
+        <div><strong id="side-status">连接中</strong><small id="side-version">v0.5.0</small></div>
       </div>
     </aside>
 

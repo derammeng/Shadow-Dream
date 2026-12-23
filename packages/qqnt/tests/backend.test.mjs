@@ -101,6 +101,52 @@ function makeHarness() {
         })),
       };
     },
+    async multiForwardMsgWithComment(msgInfos, srcPeer, dstPeer) {
+      calls.push({ action: 'multiForwardMsgWithComment', msgInfos, srcPeer, dstPeer });
+      // 真机回推的是 ARK(10) com.tencent.multimsg 形式，而不是 elementType 16。
+      const raw = makeRaw({
+        msgId: 'fwd-1',
+        msgSeq: '77',
+        chatType: dstPeer.chatType,
+        peerUid: dstPeer.peerUid,
+        senderUid: 'u_self',
+        senderUin: '10001',
+        sendNickName: '影梦',
+        sendMemberName: '',
+        guildId: dstPeer.guildId,
+        elements: [{
+          elementType: 10,
+          elementId: 'ark-fwd',
+          arkElement: {
+            bytesData: JSON.stringify({
+              app: 'com.tencent.multimsg',
+              meta: { detail: { resid: 'res-1', uniseq: 'u-1', news: [] } },
+            }),
+          },
+        }],
+      });
+      setTimeout(() => msgListener?.onMsgInfoListUpdate?.([raw]), 5);
+      return { result: 0 };
+    },
+    async getMultiMsg(peer, msgId, fileName) {
+      calls.push({ action: 'getMultiMsg', peer, msgId, fileName });
+      return {
+        msgList: [makeRaw({
+          msgId: 'inner-1',
+          msgSeq: '88',
+          chatType: peer.chatType,
+          peerUid: peer.peerUid,
+          senderUid: 'u_self',
+          senderUin: '10001',
+          sendNickName: '影梦',
+          elements: [{ elementType: 1, elementId: 'inner-e1', textElement: { content: '节点一', atType: 0 } }],
+        })],
+      };
+    },
+    async sendNudge(contact, targetUin, aioUin) {
+      calls.push({ action: 'sendNudge', contact, targetUin, aioUin });
+      return { result: 0 };
+    },
   };
 
   const groupService = {
@@ -232,6 +278,54 @@ test('QqntBackend 发送文本并收到 message_sent', async () => {
   assert.equal(sent.user_id, 10001);
   assert.equal(sent.message[0].data.text, '发送测试');
   assert.equal(harness.calls.some(call => call.action === 'sendMsg'), true);
+  await backend.stop();
+});
+
+test('QqntBackend 合并转发：调用 multiForwardMsgWithComment、发出 message_sent，并可按 forward_id 拉取', async () => {
+  const harness = makeHarness();
+  const backend = new QqntBackend({
+    session: harness.session,
+    wrapper: {},
+    selfId: 10001,
+    selfUid: 'u_self',
+    selfNick: '影梦',
+    logger: core.createLogger('test', 'error'),
+  });
+  const events = [];
+  backend.onEvent(event => events.push(event));
+  await backend.start();
+
+  const result = await backend.call('send_forward_msg', {
+    user_id: 20001,
+    messages: [
+      { type: 'node', data: { user_id: 10001, nickname: '影梦', content: '节点一' } },
+      { type: 'node', data: { user_id: 10001, nickname: '影梦', content: [{ type: 'text', data: { text: '节点二' } }] } },
+    ],
+  }, { source: 'internal' });
+
+  assert.equal(result.forward_id, 'fwd-1');
+  assert.equal(typeof result.message_id, 'number');
+  const forwardCall = harness.calls.find(call => call.action === 'multiForwardMsgWithComment');
+  assert.ok(forwardCall);
+  assert.deepEqual(forwardCall.msgInfos.map(info => info.msgId), ['sent-1', 'sent-2']);
+  assert.equal(forwardCall.msgInfos[0].senderShowName, '影梦');
+  assert.deepEqual(forwardCall.srcPeer, { chatType: 1, peerUid: 'u_self', guildId: '' });
+  assert.deepEqual(forwardCall.dstPeer, { chatType: 1, peerUid: 'u_friend', guildId: '' });
+
+  const sent = events.find(event => event.post_type === 'message_sent');
+  assert.ok(sent);
+  assert.equal(sent.message_type, 'private');
+  assert.equal(sent.target_id, 20001);
+  assert.deepEqual(sent.message, [{ type: 'forward', data: { id: 'fwd-1' } }]);
+  assert.equal(sent.message_id, result.message_id);
+
+  const info = await backend.call('get_msg', { message_id: result.message_id }, { source: 'internal' });
+  assert.equal(info.message_type, 'private');
+  assert.deepEqual(info.message, [{ type: 'forward', data: { id: 'fwd-1' } }]);
+  const fetched = await backend.call('get_forward_msg', { id: 'fwd-1' }, { source: 'internal' });
+  assert.equal(Array.isArray(fetched.messages), true);
+  assert.equal(fetched.messages.length, 1);
+  assert.equal(fetched.messages[0].message[0].data.text, '节点一');
   await backend.stop();
 });
 
@@ -513,5 +607,31 @@ test('QqntBackend get_msg 能从回复目标拉取未缓存图片', async () => 
   assert.equal(fetched.peer.chatType, 2);
   assert.equal(fetched.peer.peerUid, '30001');
   assert.deepEqual(fetched.ids, ['old-image-1']);
+  await backend.stop();
+});
+
+test('QqntBackend 戳一戳调用原生 sendNudge 并保持大 uin 为十进制字符串', async () => {
+  const harness = makeHarness();
+  const backend = new QqntBackend({
+    session: harness.session,
+    wrapper: {},
+    selfId: 10001,
+    selfUid: 'u_self',
+    selfNick: '影梦',
+    logger: core.createLogger('test', 'error'),
+  });
+  await backend.start();
+
+  await backend.call('group_poke', { group_id: 30001, user_id: 3544131783 }, { source: 'internal' });
+  await backend.call('friend_poke', { user_id: 20001 }, { source: 'internal' });
+
+  const nudges = harness.calls.filter(call => call.action === 'sendNudge');
+  assert.equal(nudges.length, 2);
+  assert.deepEqual(nudges[0].contact, { chatType: 2, peerUid: '30001', guildId: '' });
+  assert.equal(nudges[0].targetUin, '3544131783');
+  assert.equal(nudges[0].aioUin, '30001');
+  assert.deepEqual(nudges[1].contact, { chatType: 1, peerUid: 'u_friend', guildId: '' });
+  assert.equal(nudges[1].targetUin, '20001');
+  assert.equal(nudges[1].aioUin, '20001');
   await backend.stop();
 });

@@ -23,6 +23,8 @@ Shadow Dream 不复用它们的 native hook，也不修改 `wrapper.node`：
 ## 现在能做什么
 
 - 文本、表情、@、回复、图片、语音、视频、文件、群管理；
+- 0.4 补齐：点赞 `send_like`、表情回应、已读标记、戳一戳、合并转发、群文件、图片 / 语音获取、好友 / 群请求处理、`set_restart` / `clean_cache` 等；
+- 收到拍一拍、群头衔、群名变更、戳一戳等通知，以及好友 / 群请求事件（QQNT 按实现降级，mock 做内存状态模拟，个别查询为占位或部分数据）；
 - 私聊 / 群聊消息收发；
 - HTTP API、正向 WS、反向 WS、HTTP POST；
 - 生命周期、心跳、CQ 码；
@@ -34,6 +36,8 @@ Shadow Dream 不复用它们的 native hook，也不修改 `wrapper.node`：
 - 安装时可选择自动安装 QQ、LiteLoaderQQNT、Xvfb。
 
 图片支持 PNG / JPEG / GIF / WebP / BMP，语音支持 SILK / WAV / MP3（自动转 SILK），视频支持 MP4 / MOV，文件不限类型；来源可以是本地路径、`file://`、`http(s)://` 或 `base64://`。
+
+QQNT 侧对稳定 wrapper 直接实现新动作；戳一戳、群头衔、群文件 URL、匿名聊天等实验性 / 尽力而为能力缺通道返回 `1401`、被运行时拒绝返回 `1404`、QQ 业务错误或调用异常返回 `1500`。群荣誉、在线设备、单向好友在数据未就绪时返回空占位 / 缓存 / 静态回退，不会报 `1404`；仅 mock 实现的 6 个动作（`set_group_anonymous_ban`、精华消息、账号资料修改）在 QQNT 固定返回 `1401`。mock 对新增动作做内存状态模拟，但在线设备固定一台、单向好友恒为空、群荣誉只按当日发言生成 `current_talkative` / `talkative_list`，并非全部真实数据。
 
 ## 下一步
 

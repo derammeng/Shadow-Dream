@@ -50,6 +50,12 @@ export interface MessageElement {
     faceType: number;
     faceText?: string;
     pokeType?: number;
+    resultId?: string;
+    packId?: string;
+    stickerId?: string;
+    sourceType?: number;
+    stickerType?: number;
+    surpriseId?: string;
   };
   picElement?: {
     filePath?: string;
@@ -98,6 +104,23 @@ export interface MessageElement {
   multiForwardMsgElement?: { resId?: string; xmlContent?: string };
   grayTipElement?: {
     subElementType?: number;
+    jsonGrayTipElement?: {
+      busiId?: string;
+      jsonStr?: string;
+      xmlToJsonParam?: {
+        templId?: string;
+        templParam?: Map<string, string> | Record<string, string>;
+      };
+    };
+    groupElement?: {
+      type?: number;
+      groupCode?: string;
+      memberUid?: string;
+      memberUin?: string;
+      adminUid?: string;
+      adminUin?: string;
+      shutUp?: string;
+    };
     revokeElement?: {
       operatorUid?: string;
       operatorNick?: string;
@@ -108,6 +131,7 @@ export interface MessageElement {
 }
 
 export interface GroupLike {
+  remarkName?: string;
   groupCode: string;
   groupName: string;
   memberCount: number;
@@ -249,6 +273,25 @@ export function elementsToSegments(elements: MessageElement[], ctx: ConvertConte
       case 6: {
         const face = element.faceElement;
         if (!face) break;
+        // 骰子 / 猜拳：QQNT 把它发成 FACE 元素，faceIndex 358=骰子、359=包剪锤。
+        if (face.faceIndex === 358 || face.faceIndex === 359) {
+          out.push({
+            type: face.faceIndex === 358 ? 'dice' : 'rps',
+            data: { result: String(face.resultId ?? '') },
+          });
+          break;
+        }
+        // 旧版戳一戳：faceType===5。
+        if (face.faceType === 5) {
+          out.push({
+            type: 'poke',
+            data: {
+              type: String(face.pokeType ?? 0),
+              id: String(face.faceIndex ?? 0),
+            },
+          });
+          break;
+        }
         out.push({ type: 'face', data: { id: String(face.faceIndex ?? 0) } });
         break;
       }
@@ -320,8 +363,13 @@ export function rawToEvent(
   const isGroup = raw.chatType === 2;
   const groupId = isGroup ? Number(raw.peerUid) : undefined;
   const senderUin = Number(raw.senderUin) || ctx.resolveUin(raw.senderUid);
+  // 私聊消息的 peerUin 就是好友 QQ 号；自己发出的消息用它作为 target_id。
+  const peerUin = Number(raw.peerUin) || ctx.resolveUin(raw.peerUid) || senderUin;
   const member = groupId ? ctx.memberOf(groupId, raw.senderUid) : undefined;
-  const message = elementsToSegments(raw.elements, groupId === undefined ? ctx : { ...ctx, groupId });
+  const message = normalizeMultimsgForward(
+    raw,
+    elementsToSegments(raw.elements, groupId === undefined ? ctx : { ...ctx, groupId }),
+  );
   const base: MessageEvent = {
     time: Number(raw.msgTime) || Math.floor(Date.now() / 1000),
     self_id: ctx.selfId,
@@ -344,13 +392,45 @@ export function rawToEvent(
         : (member ? ROLE[member.role] ?? 'member' : 'member'),
     },
     ...(groupId === undefined ? {} : { group_id: groupId }),
-    ...(postType === 'message_sent' && !isGroup ? { target_id: senderUin } : {}),
+    ...(postType === 'message_sent' && !isGroup ? { target_id: peerUin } : {}),
   };
   return base;
 }
 
+/**
+ * 真机收到的合并转发常以 ARK(10) `com.tencent.multimsg` 的形式出现，
+ * 而不是旧式的 `elementType:16 multiForwardMsgElement`。对 OneBot 调用方
+ * 统一暴露为 `forward` 段，`id` 使用内部消息 ID，与 `send_forward_msg`
+ * 返回的 `forward_id` 以及 `get_forward_msg` 的入参保持一致。
+ */
+function normalizeMultimsgForward(raw: RawMessage, message: MessageSegment[]): MessageSegment[] {
+  if (!Array.isArray(raw.elements)) return message;
+  for (const element of raw.elements) {
+    if (element.elementType !== 10) continue;
+    const bytesData = element.arkElement?.bytesData;
+    if (typeof bytesData !== 'string' || !bytesData.includes('com.tencent.multimsg')) continue;
+    let json: any;
+    try {
+      json = JSON.parse(bytesData);
+    } catch {
+      continue;
+    }
+    if (json?.app !== 'com.tencent.multimsg') continue;
+    const index = message.findIndex(segment => segment.type === 'json' && segment.data?.data === bytesData);
+    if (index >= 0) {
+      message[index] = { type: 'forward', data: { id: String(raw.msgId) } };
+    }
+  }
+  return message;
+}
+
 export function rawToMessageInfo(raw: RawMessage, ctx: ConvertContext): Record<string, unknown> {
   const event = rawToEvent(raw, ctx);
+  const isGroup = raw.chatType === 2;
+  const senderUin = Number(raw.senderUin) || ctx.resolveUin(raw.senderUid);
+  const peerUin = Number(raw.peerUin) || ctx.resolveUin(raw.peerUid) || 0;
+  // 缓存里的自己发出的私聊消息同样带上 target_id，与 mock / 发送事件的形状一致。
+  const outgoingPrivate = !isGroup && (senderUin === ctx.selfId || raw.senderUid === ctx.selfUid);
   return {
     message_id: event.message_id,
     real_id: event.message_id,
@@ -362,6 +442,7 @@ export function rawToMessageInfo(raw: RawMessage, ctx: ConvertContext): Record<s
     message_format: 'array',
     ...(event.group_id === undefined ? {} : { group_id: event.group_id }),
     user_id: event.user_id,
+    ...(outgoingPrivate && peerUin ? { target_id: peerUin } : {}),
   };
 }
 
@@ -445,6 +526,121 @@ export async function messageToElements(
           },
         });
         break;
+      case 'dice':
+      case 'rps':
+        // 骰子 / 猜拳走 QQNT 的表情动画通道（FACE faceType=3，AniSticke）。
+        out.push({
+          elementType: 6,
+          elementId: elementId(),
+          faceElement: {
+            faceIndex: segment.type === 'dice' ? 358 : 359,
+            faceType: 3,
+            faceText: segment.type === 'dice' ? '[骰子]' : '[包剪锤]',
+            packId: '1',
+            stickerId: segment.type === 'dice' ? '33' : '34',
+            sourceType: 1,
+            stickerType: 2,
+            surpriseId: '',
+          },
+        });
+        break;
+      case 'markdown':
+        out.push({
+          elementType: 14,
+          elementId: elementId(),
+          markdownElement: { content: String(data.content ?? '') },
+        });
+        break;
+      case 'share':
+        // OneBot 的分享卡片在 QQNT 中是 ARK(json) 元素。
+        out.push({
+          elementType: 10,
+          elementId: elementId(),
+          arkElement: {
+            bytesData: JSON.stringify({
+              app: 'com.tencent.structmsg',
+              view: 'news',
+              prompt: String(data.title ?? ''),
+              meta: {
+                news: {
+                  title: String(data.title ?? ''),
+                  desc: String(data.content ?? ''),
+                  jumpUrl: String(data.url ?? ''),
+                  preview: String(data.image ?? ''),
+                },
+              },
+            }),
+          },
+        });
+        break;
+      case 'music': {
+        // 不依赖第三方签名服务：构造静态音乐卡片 ARK（部分客户端可能不渲染）。
+        const title = String(data.title ?? '');
+        out.push({
+          elementType: 10,
+          elementId: elementId(),
+          arkElement: {
+            bytesData: JSON.stringify({
+              app: 'com.tencent.structmsg',
+              view: 'music',
+              prompt: `[音乐]${title}`,
+              meta: {
+                music: {
+                  title,
+                  desc: String(data.content ?? ''),
+                  jumpUrl: String(data.url ?? ''),
+                  musicUrl: String(data.audio ?? ''),
+                  preview: String(data.image ?? ''),
+                },
+              },
+            }),
+          },
+        });
+        break;
+      }
+      case 'contact':
+        out.push({
+          elementType: 10,
+          elementId: elementId(),
+          arkElement: {
+            bytesData: JSON.stringify({
+              app: 'com.tencent.contact.lua',
+              view: 'contact',
+              prompt: '[推荐联系人]',
+              meta: {
+                contact: {
+                  type: String(data.type ?? 'qq'),
+                  id: String(data.id ?? ''),
+                },
+              },
+            }),
+          },
+        });
+        break;
+      case 'location':
+        out.push({
+          elementType: 10,
+          elementId: elementId(),
+          arkElement: {
+            bytesData: JSON.stringify({
+              app: 'com.tencent.map',
+              view: 'LocationShare',
+              prompt: `[位置]${String(data.title ?? '')}`,
+              meta: {
+                Location: {
+                  lat: String(data.lat ?? ''),
+                  lng: String(data.lon ?? data.lng ?? ''),
+                  title: String(data.title ?? ''),
+                  address: String(data.content ?? ''),
+                },
+              },
+            }),
+          },
+        });
+        break;
+      case 'poke':
+      case 'node':
+        throw ActionError.unsupported(`QQNT 插件不支持直接把 ${segment.type} 作为消息段发送；请改用 ${segment.type === 'poke' ? 'send_poke / friend_poke / group_poke' : 'send_forward_msg / send_group_forward_msg / send_private_forward_msg'}。`);
       case 'reply': {
         const raw = ctx.rawOf(String(data.id ?? ''));
         if (!raw) {
@@ -521,6 +717,7 @@ export function groupToInfo(group: GroupLike): GroupInfo {
     max_member_count: group.maxMember,
     ...(owner ? { owner_id: owner } : {}),
     ...(group.createTime ? { create_time: Number(group.createTime) } : {}),
+    ...(group.remarkName ? { group_remark: String(group.remarkName) } : {}),
   };
 }
 
@@ -538,11 +735,18 @@ export function memberToInfo(groupId: number, member: MemberLike): GroupMemberIn
 }
 
 export function friendToInfo(profile: Record<string, unknown>): FriendInfo {
+  // 真机 getCoreAndBaseInfo 返回的 SimpleInfo 是 { uin, uid, coreInfo:{nick,remark,...}, baseInfo:{sex,age,...} }；
+  // 测试与旧版本也有扁平形状，这里两种都认。
+  const core = (profile.coreInfo ?? {}) as Record<string, unknown>;
+  const base = (profile.baseInfo ?? {}) as Record<string, unknown>;
+  const rawSex = base.sex ?? profile.sex;
+  const nick = profile.nick ?? profile.nickname ?? core.nick ?? '';
+  const remark = profile.remark ?? core.remark ?? '';
   return {
-    user_id: Number(profile.uin ?? 0),
-    nickname: String(profile.nick ?? profile.nickname ?? ''),
-    remark: String(profile.remark ?? ''),
-    sex: 'unknown',
-    age: 0,
+    user_id: Number(profile.uin ?? core.uin ?? 0),
+    nickname: String(nick),
+    remark: String(remark),
+    sex: Number(rawSex) === 1 ? 'male' : Number(rawSex) === 2 ? 'female' : 'unknown',
+    age: Number(base.age ?? profile.age ?? 0) || 0,
   };
 }

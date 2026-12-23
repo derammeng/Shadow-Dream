@@ -14,12 +14,12 @@ import { withBase } from 'vitepress';
     <div class="shell">
       <p class="badge">
         <span class="badge-dot"></span>
-        v0.3.0 · 图片 / 语音发送已支持
+        v0.5.0 · Docker 部署 / 合并转发 / 群文件 / 戳一戳已支持
       </p>
 
       <h1 class="title">把 QQ 接进<br /><span class="gradient-text">OneBot 11</span> 的梦</h1>
 
-      <p class="lead">插件跑在 QQ 主进程里，复用已有登录态。HTTP、WebSocket、WebUI、图片语音、配置自动重载，一次安装全部就绪。</p>
+      <p class="lead">插件跑在 QQ 主进程里，复用已有登录态。HTTP、WebSocket、WebUI、图片语音、合并转发、群文件与配置自动重载，一次安装全部就绪。</p>
 
       <div class="actions">
         <a class="btn btn-primary" :href="withBase('/guide/introduction')">
@@ -57,18 +57,18 @@ import { withBase } from 'vitepress';
             <p class="line muted">启动 Xvfb + QQ，等待 WebUI 就绪…</p>
             <p class="line">
               <span class="key">Shadow Dream</span>
-              <span class="value">已就绪 · v0.3.0</span>
+              <span class="value">已就绪 · v0.5.0</span>
             </p>
             <p class="line"><span class="key">HTTP API</span><span class="value">http://127.0.0.1:3000</span></p>
             <p class="line"><span class="key">WebSocket</span><span class="value">ws://127.0.0.1:3001</span></p>
             <p class="line"><span class="key">WebUI</span><span class="value">http://127.0.0.1:3000/webui/</span></p>
-            <p class="line ok"><span class="tick">✔</span> Koishi 已连接 · 文本 / 图片 / 语音可发送</p>
+            <p class="line ok"><span class="tick">✔</span> Koishi 已连接 · 文本 / 图片 / 语音 / 合并转发可发送</p>
           </div>
         </div>
 
         <div class="float-card float-a">
-          <strong>图片 · 语音</strong>
-          <span>PNG / GIF / SILK · WAV · MP3</span>
+          <strong>图片 · 语音 · 转发</strong>
+          <span>PNG / GIF / SILK · WAV · MP3 · Forward</span>
         </div>
         <div class="float-card float-b">
           <strong>OneBot 11</strong>

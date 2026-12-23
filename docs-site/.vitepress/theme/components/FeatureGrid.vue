@@ -27,8 +27,8 @@ const features = [
     icon: 'layout',
   },
   {
-    title: '图片与语音',
-    body: '图片支持 PNG / JPEG / GIF / WebP / BMP，语音支持 SILK / WAV / MP3；本地路径、URL、base64 都能直接发。',
+    title: '图片、语音与合并转发',
+    body: '图片支持 PNG / JPEG / GIF / WebP / BMP，语音支持 SILK / WAV / MP3；本地路径、URL、base64 都能直接发。0.4 新增合并转发、群文件、戳一戳与表情回应。',
     tone: 'pink',
     link: '/api/onebot',
     linkText: '媒体格式',

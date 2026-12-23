@@ -195,6 +195,51 @@ export interface GroupMsgEmojiLikeNotice extends OneBotBase {
   likes: Array<{ emoji_id: string; count: number }>;
 }
 
+/** NapCat 风格扩展：群头衔变更（notify/title）。 */
+export interface TitleNotice extends OneBotBase {
+  post_type: 'notice';
+  notice_type: 'notify';
+  sub_type: 'title';
+  group_id: number;
+  user_id: number;
+  title: string;
+}
+
+/** NapCat 风格扩展：群名变更（notify/group_name）。 */
+export interface GroupNameNotice extends OneBotBase {
+  post_type: 'notice';
+  notice_type: 'notify';
+  sub_type: 'group_name';
+  group_id: number;
+  user_id: number;
+  name_new: string;
+}
+
+/** NapCat 风格扩展：灰条提示（notify/gray_tip）。 */
+export interface GrayTipNotice extends OneBotBase {
+  post_type: 'notice';
+  notice_type: 'notify';
+  sub_type: 'gray_tip';
+  group_id?: number;
+  user_id: number;
+  message_id: number;
+  busi_id: string;
+  content: string;
+  raw_info: string;
+}
+
+/** OneBot 11 扩展：群精华消息变更。 */
+export interface EssenceNotice extends OneBotBase {
+  post_type: 'notice';
+  notice_type: 'essence';
+  sub_type: 'add' | 'delete';
+  group_id: number;
+  sender_id: number;
+  operator_id: number;
+  message_id: number;
+  user_id: number;
+}
+
 export type NoticeEvent =
   | GroupUploadNotice
   | GroupAdminNotice
@@ -210,7 +255,11 @@ export type NoticeEvent =
   | GroupCardNotice
   | OfflineFileNotice
   | ClientStatusNotice
-  | GroupMsgEmojiLikeNotice;
+  | GroupMsgEmojiLikeNotice
+  | TitleNotice
+  | GroupNameNotice
+  | GrayTipNotice
+  | EssenceNotice;
 
 export interface FriendRequest extends OneBotBase {
   post_type: 'request';
@@ -286,6 +335,8 @@ export interface GroupInfo {
   owner_id?: number;
   create_time?: number;
   group_memo?: string;
+  /** NapCat 扩展：群备注（set_group_remark 的结果）。 */
+  group_remark?: string;
 }
 
 export interface GroupMemberInfo {

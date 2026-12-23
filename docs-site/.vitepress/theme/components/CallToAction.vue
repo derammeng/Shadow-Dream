@@ -16,7 +16,7 @@ import { withBase } from 'vitepress';
         </div>
         <ul class="meta">
           <li>MIT License</li>
-          <li>v0.3.0</li>
+          <li>v0.5.0</li>
           <li>OneBot 11</li>
         </ul>
       </div>

@@ -44,7 +44,7 @@ function usage() {
   --install-qq          自动下载并安装 Linux QQ（仅 Linux）
   --install-litelloader 自动下载 LiteLoaderQQNT 并注入 QQ（仅 Linux）
   --install-xvfb        自动安装 Xvfb 和 QQ 运行库（仅 Linux）
-  --qq-url <url>        指定 QQ 安装包地址（deb / rpm）
+  --qq-url <url>        指定 QQ 安装包地址（deb / rpm / AppImage）
   --liteloader-url <url> 指定 LiteLoaderQQNT 源码包地址
   --qq-dir <目录>       QQ 安装目录，默认 /opt/QQ
   --liteloader-dir <目录> LiteLoaderQQNT 目录，默认 ~/.local/share/LiteLoaderQQNT
@@ -307,8 +307,25 @@ async function installQq({ dryRun, qqDir, qqUrl }) {
       } else {
         throw new Error('当前系统没有 dnf/rpm，请用 --qq-url 指定 deb 或 AppImage');
       }
+    } else if (lower.endsWith('.appimage')) {
+      // AppImage 不需要 FUSE：官方运行时自带 --appimage-extract，直接解包成普通目录。
+      if (process.arch !== 'x64') {
+        throw new Error(`AppImage 目前按 x64 通用包处理，当前架构是 ${process.arch}；请用 deb / rpm 安装包`);
+      }
+      const extractDir = path.join(tmp, 'extract');
+      await mkdir(extractDir, { recursive: true });
+      await chmod(archive, 0o755);
+      run(archive, ['--appimage-extract'], { cwd: extractDir });
+      const extracted = path.join(extractDir, 'squashfs-root');
+      if (!existsSync(path.join(extracted, 'qq'))) {
+        throw new Error('AppImage 解包后找不到 squashfs-root/qq，无法安装');
+      }
+      const targetDir = path.resolve(expandHome(qqDir || '/opt/QQ'));
+      await mkdir(targetDir, { recursive: true });
+      await cp(extracted, targetDir, { recursive: true, force: true });
+      console.log(`QQ 已解包：${targetDir}`);
     } else {
-      throw new Error(`不支持的 QQ 安装包格式：${archive}（请用 deb / rpm）`);
+      throw new Error(`不支持的 QQ 安装包格式：${archive}（请用 deb / rpm / AppImage）`);
     }
   } finally {
     await rm(tmp, { recursive: true, force: true });

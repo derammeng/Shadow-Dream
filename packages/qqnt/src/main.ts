@@ -17,6 +17,7 @@ const logger = createLogger('Shadow Dream:qqnt', 'info');
 let wrapper: any = null;
 let session: any = null;
 let loginUidHint = '';
+let currentSelf: SelfIdentity | null = null;
 let bot: ShadowDreamBot | null = null;
 let backend: QqntBackend | null = null;
 let loginUi: LoginUi | null = null;
@@ -90,49 +91,7 @@ async function tryStart(): Promise<void> {
   try {
     const self = await resolveSelf(wrapper, session);
     if (!self) return;
-
-    const config = loadPluginConfig();
-    logger.setLevel(config.logLevel);
-
-    // 登录页只用于未登录阶段；登录成功后立即让出端口给完整 WebUI。
-    await loginUiPromise;
-    await loginUi?.stop();
-    loginUi = null;
-    const wsTokens = (config.wsServers ?? [config.ws]).some(item => item.accessToken);
-    if (!config.http.accessToken && !wsTokens) {
-      logger.warn(`未设置 access token。配置文件：${configPath()}。仅建议本机使用。`);
-    }
-
-    backend = new QqntBackend({
-      session,
-      wrapper,
-      selfId: self.uin,
-      selfUid: self.uid,
-      selfNick: self.nick,
-      logger,
-    });
-    bot = new ShadowDreamBot({
-      config,
-      backend,
-      logger,
-      appName: 'shadowdream',
-      appVersion: '0.3.0',
-      configPath: configPath(),
-    });
-    await bot.start();
-    started = true;
-
-    const overview = bot.getOverview();
-    logger.info('==============================================');
-    logger.info(`Shadow Dream 已启动：QQ ${self.uin} ${self.nick}`);
-    logger.info(`HTTP API  ${overview.transports.http}`);
-    logger.info(`WebSocket ${overview.transports.ws}`);
-    logger.info(`WebUI     ${overview.transports.webui}`);
-    logger.info(`配置      ${configPath()}`);
-    logger.info('==============================================');
-
-    // 方便在 QQ 的 DevTools / 日志里排查。
-    (globalThis as any).__shadowdream = { bot, backend, session, wrapper };
+    await startRuntime(self);
   } catch (error) {
     logger.error(`启动 Shadow Dream 失败：${(error as Error).stack ?? error}`);
     try {
@@ -146,6 +105,88 @@ async function tryStart(): Promise<void> {
   } finally {
     starting = false;
   }
+}
+
+/**
+ * 用当前的 QQNT session / wrapper 启动（或重建）Shadow Dream 运行时。
+ * 提取成独立函数是为了让 set_restart 能重新读取配置并重启全部传输层与后端。
+ */
+async function startRuntime(self: SelfIdentity): Promise<void> {
+  const config = loadPluginConfig();
+  logger.setLevel(config.logLevel);
+
+  // 登录页只用于未登录阶段；登录成功后立即让出端口给完整 WebUI。
+  await loginUiPromise;
+  await loginUi?.stop();
+  loginUi = null;
+  const wsTokens = (config.wsServers ?? [config.ws]).some(item => item.accessToken);
+  if (!config.http.accessToken && !wsTokens) {
+    logger.warn(`未设置 access token。配置文件：${configPath()}。仅建议本机使用。`);
+  }
+
+  const nextBackend = new QqntBackend({
+    session,
+    wrapper,
+    selfId: self.uin,
+    selfUid: self.uid,
+    selfNick: self.nick,
+    logger,
+  });
+  const nextBot = new ShadowDreamBot({
+    config,
+    backend: nextBackend,
+    logger,
+    appName: 'shadowdream',
+    appVersion: '0.5.0',
+    configPath: configPath(),
+    onRestart: () => restartRuntime(),
+  });
+  try {
+    await nextBot.start();
+  } catch (error) {
+    try {
+      await nextBackend.stop();
+    } catch {
+      // ignore
+    }
+    throw error;
+  }
+  backend = nextBackend;
+  bot = nextBot;
+  currentSelf = self;
+  started = true;
+
+  const overview = nextBot.getOverview();
+  logger.info('==============================================');
+  logger.info(`Shadow Dream 已启动：QQ ${self.uin} ${self.nick}`);
+  logger.info(`HTTP API  ${overview.transports.http}`);
+  logger.info(`WebSocket ${overview.transports.ws}`);
+  logger.info(`WebUI     ${overview.transports.webui}`);
+  logger.info(`配置      ${configPath()}`);
+  logger.info('==============================================');
+
+  // 方便在 QQ 的 DevTools / 日志里排查。
+  (globalThis as any).__shadowdream = { bot: nextBot, backend: nextBackend, session, wrapper };
+}
+
+/** set_restart：进程不退出，先停掉旧运行时，再用最新配置重建并重新启动。 */
+async function restartRuntime(): Promise<void> {
+  if (!currentSelf || !wrapper || !session) {
+    throw new Error('Shadow Dream 当前未启动，无法重启');
+  }
+  logger.info('set_restart：正在重启 Shadow Dream 运行时');
+  const oldBot = bot;
+  started = false;
+  bot = null;
+  backend = null;
+  if (oldBot) {
+    try {
+      await oldBot.stop();
+    } catch (error) {
+      logger.warn(`停止旧运行时失败：${(error as Error).message}`);
+    }
+  }
+  await startRuntime(currentSelf);
 }
 
 interface SelfIdentity {
@@ -164,14 +205,16 @@ async function resolveSelf(
   // 优先使用 onLogin 提供的 uid，能绕过登录列表尚未刷新的时间差。
   if (loginUidHint) {
     try {
-      const map = await profileService?.getCoreAndBaseInfo?.('0', [loginUidHint]);
+      const map = await profileService?.getCoreAndBaseInfo?.('nodeStore', [loginUidHint]);
       const profile = map instanceof Map ? map.get(loginUidHint) : undefined;
-      const uin = Number(profile?.uin ?? profile?.uinNumber ?? 0);
+      // 真机 SimpleInfo 把 uin/nick 放在 coreInfo 里，测试桩是扁平字段。
+      const core = profile?.coreInfo as { uin?: string; nick?: string } | undefined;
+      const uin = Number(profile?.uin ?? core?.uin ?? profile?.uinNumber ?? 0);
       if (uin) {
         return {
           uin,
           uid: loginUidHint,
-          nick: String(profile?.nick ?? profile?.nickname ?? ''),
+          nick: String(profile?.nick ?? profile?.nickname ?? core?.nick ?? ''),
         };
       }
     } catch {
@@ -296,4 +339,3 @@ export default {
   onBrowserWindowCreated,
   onLogin,
 };
-

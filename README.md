@@ -2,7 +2,7 @@
 
 > 把 QQ 接进一场 OneBot 11 的影梦。
 >
-> 当前版本：**0.3.0**
+> 当前版本：**0.5.0**
 
 Shadow Dream 是一个新的 QQ → OneBot 11 运行时。它把「协议端」和「传输层」拆开：
 
@@ -10,7 +10,7 @@ Shadow Dream 是一个新的 QQ → OneBot 11 运行时。它把「协议端」�
 - **QQNT 插件**：作为 LiteLoaderQQNT 插件运行在 QQ 主进程里，复用 QQ 自己的登录态与 session，监听消息、调用发送接口。**不修改 `wrapper.node`，不注入 DLL，不接触密码 / 登录密钥。**
 - **模拟器**：内置一个会维护好友、群、成员、消息、撤回状态的假 QQ。没有 QQ 环境也能把整条 OneBot 链路跑起来、写测试、接 SDK。
 
-> 0.3 的状态：核心与模拟器已通过自动化测试和真实 HTTP / WebSocket 联调；QQNT 插件按 LiteLoader 生命周期实现，属于**实验性**后端。媒体发送已补齐图片、语音、视频、文件：图片支持 PNG / JPEG / GIF / WebP / BMP，语音支持 SILK / WAV / MP3（自动转 SILK），视频支持 MP4 / MOV，文件不限类型；来源支持本地路径、`file://`、`http(s)://` 和 `base64://`。
+> 0.4 的状态：核心与模拟器已通过自动化测试和真实 HTTP / WebSocket 联调；QQNT 插件按 LiteLoader 生命周期实现，属于**实验性**后端。0.3 补齐了图片、语音、视频、文件四类媒体发送；0.4 继续补齐 OneBot 11 常用接口：点赞、戳一戳、表情回应、已读标记、合并转发、群文件、图片 / 语音获取、好友 / 群请求处理，以及拍一拍、群头衔、群名等通知。`set_restart` 由核心统一提供（经配置的 `onRestart` 钩子延迟重启进程）；QQNT 侧对稳定 wrapper 直接实现（戳一戳自 QQNT 3.2.36 起改走原生 `msgService.sendNudge`，已真机验证），对实验性能力尽力而为，按实际结果返回 `1401`（缺 wrapper / 通道或仅 mock 实现）/ `1404`（运行时拒绝或目标不可用）/ `1500`（QQ 业务错误），在线设备、单向好友、群荣誉等个别查询为固定占位或缓存；mock 对新增动作做内存状态模拟（个别查询同样为占位）。
 >
 > 版本变更见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -28,7 +28,7 @@ Shadow Dream 换了一个切面：
 | 协议实现 | 自己接管 packet / 登录 / 加密 | 复用 QQ 已经登录好的 wrapper 与 session |
 | 版本敏感点 | native DLL、offset、wrapper 补丁 | QQ wrapper 的 JS API 形状 |
 | 出问题时的定位 | native 崩溃、注入失败 | 插件日志 / Node 异常，通常可读 |
-| 核心能力 | 完整 | 0.3 覆盖文本、表情、@、回复、图片、语音、视频、文件、群管理 |
+| 核心能力 | 完整 | 0.4 覆盖文本、表情、@、回复、图片、语音、视频、文件、群管理，以及点赞 / 表情回应 / 合并转发 / 群文件 / 请求处理等扩展动作 |
 
 它不是 NapCat 的 fork，也没有复制 NapCat 的代码。参考文件夹里的 NapCatQQ / SnowLuma 只用于理解 NTQQ wrapper 的公开 API 形状和 OneBot 行为；Shadow Dream 的传输层、消息模型、模拟器、插件生命周期都是重新实现的。
 
@@ -45,7 +45,7 @@ Shadow Dream 换了一个切面：
 - 生命周期 / 心跳：`meta_event.lifecycle`、`meta_event.heartbeat`。
 - 消息 ID：64 位 QQ 消息 ID ↔ 32 位 OneBot `message_id` 的稳定可逆映射。
 - CQ 码：完整转义、解析、序列化；`auto_escape`。
-- 错误码：`0 / 1 / 100 / 102 / 103 / 104 / 1401 / 1404 / 1500`。
+- 错误码：`0`（成功）/ `100` / `102` / `103` / `104` / `1401` / `1404` / `1500`；`1`（异步已受理）为 OneBot 保留值，当前实现未使用。
 
 ### WebUI
 
@@ -82,7 +82,7 @@ Shadow Dream 换了一个切面：
 | 后端 | 用途 | 状态 |
 |---|---|---|
 | `mock` | 无 QQ 开发 / 测试 / 演示 | 可用，带完整假数据 |
-| `qqnt` | LiteLoaderQQNT 插件，真实 QQ | 实验性，0.2 |
+| `qqnt` | LiteLoaderQQNT 插件，真实 QQ | 实验性，0.4 |
 
 ---
 
@@ -132,6 +132,20 @@ bash start-shadowdream.sh --update
 Windows 用 `start-shadowdream.bat --check-update` / `--update`。更新会保留配置和插件 data，更新完成后自动重启 Shadow Dream + QQNT。
 
 也可以直接打开 WebUI 侧边栏的「更新」页操作检查、下载和安装。
+
+## Docker 部署（可选）
+
+Linux 主机（或 Docker Desktop 的 Linux 容器模式）可以直接用 Docker 跑完整套 **Xvfb + QQNT + LiteLoaderQQNT + Shadow Dream**，不用手工安装 QQ、插件和图形依赖：
+
+```bash
+cp .env.example .env          # 可选：修改宿主机端口 / WebUI token
+docker compose up -d --build
+docker compose logs -f        # 查看 WebUI 地址、token 和 QQ 登录状态
+```
+
+默认映射 `3000`（HTTP / WebUI）和 `3001`（WebSocket）；同一台机器已有 SnowLuma 占用时在 `.env` 改成 `3100` / `3101` 即可。配置、QQ 登录态和账号都持久化在 `./data`。
+
+QQ 官方下载链接不可用或想固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage` 再构建，或在 `.env` 里设置 `SHADOWDREAM_QQ_URL`。完整说明（端口、数据目录、升级、排故）见 [docs/docker.md](docs/docker.md) 与 [Docker 部署](https://derammeng.github.io/Shadow-Dream/guide/docker)。
 
 ## 快速开始（不需要 QQ）
 
@@ -348,28 +362,48 @@ FD_LOG_LEVEL / FD_BACKEND / FD_CONFIG
 
 ## API 覆盖
 
-核心通用动作（任意后端）：
+核心通用动作（任意后端，共 10 个）：
 
 ```text
 get_status              get_version_info        get_login_info
 get_supported_actions   can_send_image          can_send_record
 get_cookies             get_csrf_token          get_credentials
+set_restart
 ```
 
-QQNT 后端 0.2 支持：
+`set_restart` 由 core 统一实现：可选 `delay`（秒，兼容扩展；默认 `0.5`，范围 `0–300`）。正常受理返回 `{ "status": "ok", "retcode": 0, "data": {} }`，随后在至少 300ms 后经入口注册的 `onRestart` 钩子触发重启（`RetCode.ASYNC = 1` / `status: "async"` 为保留值，当前未使用）。CLI 会停掉当前实例并拉起同参数新进程；QQNT 插件的 `restartRuntime` 会重新读取配置并重建后端与全部传输层（不退出 QQ 进程，也不改变 QQ 登录状态）。未注册重启入口返回 `1401`，重启已在等待执行或参数非法返回 `100`。
+
+0.4 在 mock 与 QQNT 后端补齐的 OneBot 11 动作（每个动作的参数、返回与支持度见 [docs/onebot-api.md](docs/onebot-api.md) 的完整矩阵）：
 
 ```text
-send_private_msg        send_group_msg          send_msg
-delete_msg              get_msg                 get_group_list
-get_group_info          get_group_member_list   get_group_member_info
-get_friend_list         get_stranger_info       get_group_msg_history
-get_friend_msg_history  set_group_ban           set_group_whole_ban
-set_group_kick          set_group_admin         set_group_card
-set_group_name          get_group_at_all_remain get_group_file_system_info
-get_online_clients
+# 互动与消息
+send_like               set_msg_emoji_like      get_emoji_likes
+mark_msg_as_read        mark_group_msg_as_read  mark_private_msg_as_read
+send_poke               friend_poke             group_poke
+# 合并转发
+send_forward_msg        send_group_forward_msg  send_private_forward_msg
+get_forward_msg
+# 群文件
+get_group_file_system_info  get_group_root_files  get_group_files_by_folder
+upload_group_file       delete_group_file       get_group_file_url
+# 媒体获取与维护
+get_record              get_image               clean_cache
+# 请求处理
+set_friend_add_request  set_group_add_request   get_friend_add_request
+get_group_add_request
+# 群管理与状态
+set_group_special_title set_group_anonymous     get_group_at_all_remain
+get_online_clients      get_unidirectional_friend_list
+get_group_honor_info
 ```
 
-模拟器额外支持 `send_private_forward_msg`、`send_group_forward_msg`、群文件占位、`get_group_honor_info` 等，方便 SDK 做兼容性测试。
+两端都实现的其他扩展动作：`create_group_file_folder`、`delete_group_folder`、`get_group_ignore_add_request`、`get_group_system_msg`、`set_group_portrait`、`set_friend_remark`、`set_group_remark`、`get_guild_service_profile`、`get_guild_list`（支持度与差异见完整矩阵）。
+
+**动作计数口径**：动作全集 77 个 = core 公共 10 个 + 后端动作 67 个。`mock` 的 `supportedActions` 有 68 项（含 `set_restart`），`get_supported_actions` 返回 77 项；QQNT 的 `supportedActions` 有 61 项（不含 `set_restart`，由 core 统一补上），`get_supported_actions` 返回 71 项。QQNT 只缺 6 个 mock 独有的动作：`set_group_anonymous_ban`、`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`、`set_qq_profile`、`set_qq_avatar`。
+
+**mock 专属 / QQNT 不支持**：`set_group_anonymous_ban`（QQNT 固定返回 `1401`，且不在其 `supportedActions` 中）、`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`、`set_qq_profile`、`set_qq_avatar`（QQNT 均返回 `1401`）。mock 对自身支持的 68 个动作做内存状态模拟（在线设备、单向好友、群荣誉等个别查询为固定占位或部分数据），并额外提供 `simulate` 事件注入；`send_forward_msg` 支持按 `message_type` 或 `group_id`/`user_id` 自动分派。
+
+**QQNT 侧重说明**：`send_like`、请求处理与查询、表情回应与已读、群头像 / 群备注 / 好友备注、群文件上传 / 删除 / 文件夹、合并转发（仅自定义节点，不支持 CQ 码字符串、嵌套 `node` 或引用已有消息 / 节点 ID）、媒体获取等直接调用 wrapper（缺方法 `1401`、调用被拒绝 `1404`、QQ 业务错误 `1500`）；群文件列表与容量来自 `getGroupFileList` 与 `onGroupFileInfoUpdate` 回调（列表超时为空；未收到回调时容量为 0、`file_count` 恒为 `-1`），群文件 URL、群头衔、匿名聊天等走实验性 OIDB 或未真机验证的 wrapper（缺通道 `1401`、被拒绝 `1404`、QQ 业务错误 `1500`）；戳一戳在 QQNT 3.2.36+ 走原生 `msgService.sendNudge`（已真机验证，群聊 `aioUin=群号`、私聊 `aioUin=好友 uin`，原生失败/结果非 0 `1500`、uid 无法解析 `1404`；旧版无 `sendNudge` 时回退实验性 OIDB `0xed3/1`）；`get_group_at_all_remain` 缺 wrapper 返回 `1401`、响应缺字段回退静态值 `10 / 10 / true`；`get_online_clients` 取 `onLineDev` 缓存（默认空）；`get_group_honor_info` 为固定空列表桩（`talkative_list` / `performer_list` / `legend_list` / `emotion_list` 均为空，**没有** `current_talkative` 与 `strong_newbie_list` 字段）；`get_unidirectional_friend_list` 恒 `[]`。上述查询在数据未就绪时不会报 `1404`。`get_record` 不支持转码，请求格式与源格式不一致返回 `1401`。QQNT 的审批动作 `set_friend_add_request` / `set_group_add_request` **缺省为拒绝**，mock **缺省为同意**，调用方请显式传 `approve`。QQNT 成功设置群备注后，可在 `get_group_list` / `get_group_info` 的 `group_remark` 字段看到（不是 `group_memo`）。
 
 完整事件、返回码和动作参数见 [docs/onebot-api.md](docs/onebot-api.md)。
 
@@ -426,11 +460,14 @@ shadowdream/
 
 ## 已知限制
 
-- **QQNT 插件是 0.3 实验性后端**：不同 QQ / LiteLoader 版本的 wrapper 字段可能变化；欢迎带日志反馈。
+- **QQNT 插件是 0.4 实验性后端**：不同 QQ / LiteLoader 版本的 wrapper 字段可能变化；欢迎带日志反馈。
+- **0.4 新动作在 QQNT 侧分三档**：稳定 wrapper 项（点赞、戳一戳（3.2.36+ 原生 `sendNudge`，旧版回退实验性 OIDB）、请求处理与查询、表情回应与已读、群头像 / 群备注 / 好友备注、群文件上传 / 删除 / 文件夹、合并转发、媒体获取等）直接调用 QQ 的 JS API；尽力而为 / 实验性项（群头衔、群文件 URL、匿名聊天、群文件列表 / 容量、`get_group_at_all_remain`、在线设备、群荣誉、单向好友）依赖 OIDB、运行时回调或未真机验证的 wrapper——缺 wrapper / 通道返回 `1401`，运行时拒绝返回 `1404`，QQ 业务错误或异常返回 `1500`，数据未就绪则返回空占位 / 缓存 / 静态回退，不会因缺数据报 `1404`；仅 mock 实现的 6 个动作（`set_group_anonymous_ban`、`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`、`set_qq_profile`、`set_qq_avatar`）在 QQNT 固定返回 `1401`，且不在其 `get_supported_actions` 中。mock 不受此限制。
+- **仅 mock 完整支持的能力**：匿名禁言（`set_group_anonymous_ban`）、精华消息（`set_essence_msg`、`delete_essence_msg`、`get_essence_msg_list`）、账号资料修改（`set_qq_profile`、`set_qq_avatar`），以及合并转发的消息 / 转发 ID 引用（按 `id`/`res_id`/`resid` 引用已发送的合并转发或节点）。群荣誉、在线设备、单向好友并非全部真实数据：mock 的群荣誉按群发言计数生成 `current_talkative` 与 `talkative_list`（其余列表为空）、在线设备固定一台 `Shadow Dream`、单向好友恒 `[]`；QQNT 群荣誉为固定空列表桩（无 `current_talkative`）、在线设备取 `onLineDev` 缓存（默认空）、单向好友恒 `[]`。群文件在 QQNT 有实现（列表 / 信息 / 上传 / 删除 / 文件夹 / URL），但列表与容量依赖运行时回调、URL 依赖实验性 OIDB，均属尽力而为。
+- **QQNT 事件覆盖**：新增解析灰条与 listener 后支持 `notify/poke`、`notify/title`、`notify/group_name`、`notify/gray_tip`、`group_ban`、`group_increase`（仅机器人自己入群）、`group_upload`、`group_card`（启发式，成员未缓存不发）、`group_msg_emoji_like`（目标消息已缓存才发）、`essence`（仅 add）、`friend_add` 以及好友 / 群请求；**不发射** `group_admin`、`group_decrease`、其他成员入群 / 邀请、`notify/lucky_king`、`notify/honor`、`offline_file`、`client_status`、`essence` 的 delete。`set_group_special_title` / `set_group_name` 成功后 QQNT 不会本地补发对应通知（依赖 QQ 灰条回推），mock 才会同步发出。详见 [docs/qqnt-plugin.md](docs/qqnt-plugin.md)。
 - **媒体发送覆盖图片 / 语音 / 视频 / 文件**：来源支持本地路径 / `file://` / `http(s)://` / `base64://`；语音支持 SILK / WAV / MP3（自动转 SILK），视频支持 MP4 / MOV（封面用内置占位图），文件不限类型。接收侧会把图片 / 语音 / 视频 / 文件转换成对应的 OneBot 段（本地路径 / URL 视 QQ 缓存而定）。
 - **媒体上传依赖 QQ 自己的缓存路径 API**（`getRichMediaFilePathForGuild`）：QQ 大版本更新后如果该 API 改名，日志会提示并退回临时目录，需要跟进适配。
 - **扫码登录**：未登录时 WebUI 会通过 QQ 自己的登录服务显示二维码；登录过 QQ 后，token 通过会优先自动恢复账号，只有账号下线或恢复失败才显示二维码。
-- **群公告、合并转发、表情回应、频道 /  guild 等**尚未实现。
+- **群公告、频道 / Guild、多账号 / 多后端路由**尚未实现；合并转发、表情回应、群文件、戳一戳等已在 0.4 接入（QQNT 支持度见上）。
 - **平台**：Windows + Node 24 和 Linux 无头运行均已实测；macOS 理论可用，但未实测。
 - **合规**：仅用于个人学习与自建机器人。使用前请阅读 QQ 相关协议与当地法律法规；不要用于骚扰、批量营销或其他违规用途。项目与腾讯无关。
 
@@ -440,7 +477,7 @@ shadowdream/
 
 - **0.2（已完成）**：一键启动、WebUI 更新页 / CLI 更新、自动恢复 QQ 登录、可选自动安装 QQ / LiteLoader / Xvfb、精简安装包、局域网地址显示、get_msg 1404 修复；
 - **0.3（已完成）**：QQNT 图片 / 语音 / 视频 / 文件发送（本地路径 / URL / base64、SILK / WAV / MP3 转码、MP4 / MOV + 内置封面）、WebUI 与文档站改版；
-- **0.4**：灰条事件（群成员变动、拍一拍、撤回操作者）、合并转发、`upload_group_file`；
+- **0.4（已完成）**：OneBot 11 接口补齐（点赞 / 戳一戳 / 表情回应 / 已读 / 合并转发 / 群文件 / 图片语音获取 / 请求处理 / `set_restart` 等）、mock 内存模拟与测试、QQNT 后端扩展与优雅降级、灰条 / 请求 / 群头衔 / 群名等事件解析、文档同步；
 - **0.5**：多账号 / 多后端路由、OneBot 12 适配层；
 - 长期：更完整的账号生命周期管理、插件自动更新。
 

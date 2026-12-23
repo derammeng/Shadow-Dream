@@ -8,6 +8,9 @@ const messageItems = [
   { name: '回复', note: '引用指定消息' },
   { name: '图片', note: 'PNG / JPEG / GIF / WebP / BMP' },
   { name: '语音', note: 'SILK / WAV / MP3 → SILK' },
+  { name: '视频 / 文件', note: 'MP4 / MOV · 任意文件' },
+  { name: '合并转发', note: '自定义节点 · 转发 / 获取' },
+  { name: '戳一戳 / 表情回应', note: '点赞 · 已读 · 请求处理' },
 ];
 
 const transportItems = [
@@ -19,7 +22,7 @@ const transportItems = [
   { name: 'WebUI', note: '登录 · 日志 · 更新' },
 ];
 
-const laterItems = ['视频 / 文件发送', '合并转发', '群公告', '频道 / Guild'];
+const laterItems = ['群公告 / 精华消息', '频道 / Guild', '多账号 / 多后端路由'];
 </script>
 
 <template>
@@ -35,7 +38,7 @@ const laterItems = ['视频 / 文件发送', '合并转发', '群公告', '频�
         <article class="panel">
           <div class="panel-head">
             <span class="tag">消息与媒体</span>
-            <span class="count">6 项可用</span>
+            <span class="count">9 项可用</span>
           </div>
           <ul class="rows">
             <li v-for="item in messageItems" :key="item.name">
