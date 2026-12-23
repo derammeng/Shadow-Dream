@@ -79,12 +79,19 @@ jobs:
             QQ_URL=${{ env.QQ_APPIMAGE_URL }}
             LITELOADER_URL=${{ vars.SHADOWDREAM_LITELOADER_URL }}
 
-      - name: Make the container package public
-        continue-on-error: true
+      - name: Ensure the container package is publicly pullable
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # GHCR 包首次发布可能默认私有；尝试用工作流令牌切为公开（失败也不影响镜像已推送）。
           gh api --method PATCH "/user/packages/container/shadow-dream" \
-            -f visibility=public >/dev/null \
-            && echo "Package visibility set to public." \
-            || echo "::warning::Could not set package visibility automatically; set ghcr.io/${IMAGE_NAME#ghcr.io/} to public in GitHub package settings."
+            -f visibility=public >/dev/null 2>&1 || true
+          repo="${IMAGE_NAME#ghcr.io/}"
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull&service=ghcr.io" | jq -r .token)
+          if curl -fsS -H "Authorization: Bearer ${token}" \
+              -H 'Accept: application/vnd.oci.image.manifest.v1+json, application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+              "https://ghcr.io/v2/${repo}/manifests/latest" >/dev/null; then
+            echo "Anonymous pull verified: ghcr.io/${repo}:latest"
+          else
+            echo "::warning::ghcr.io/${repo}:latest is not publicly pullable; set the container package to Public in GitHub package settings."
+          fi
