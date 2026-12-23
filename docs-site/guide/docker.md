@@ -6,10 +6,28 @@
 
 - 支持 `amd64` 的 Linux 主机（或 Docker Desktop 的 Linux 容器模式）；
 - Docker Engine + `docker compose`（Compose v2，使用 `docker compose` 子命令）；
-- 能访问 npm 源与 Ubuntu 软件源；
-- 构建时需要下载 Linux QQ 安装包，见下面「QQ 安装包」。
+- 使用预构建镜像时能访问 `ghcr.io`；从源码构建还需要 npm 源、Ubuntu 软件源与 Linux QQ 安装包，见下面「QQ 安装包」。
 
 Windows 原生 Docker 容器里跑 QQ Electron 未做验证，建议使用 Linux 主机或 Docker Desktop 的 Linux 容器模式。
+
+## 预构建镜像
+
+源码推送到 `main` 或发布 `v*` 标签时，仓库的 `.github/workflows/docker-image.yml` 会构建并推送 `linux/amd64` 镜像到 GitHub Container Registry（GHCR）：
+
+| 镜像标签 | 说明 |
+|---|---|
+| `ghcr.io/derammeng/shadow-dream:latest` | 默认分支最新构建（推荐） |
+| `ghcr.io/derammeng/shadow-dream:main` | `main` 分支最新构建 |
+| `ghcr.io/derammeng/shadow-dream:<版本号>` | 当前 `package.json` 版本，例如 `0.5.0` |
+| `ghcr.io/derammeng/shadow-dream:sha-<短提交>` | 指定提交的构建 |
+
+预构建镜像已经装好 Xvfb、QQNT、LiteLoaderQQNT、Shadow Dream 与全部运行库，**不需要在本机安装 QQ、Node，也不需要编译源码**，拉取后直接启动容器即可。只提供 `linux/amd64` 镜像。
+
+```bash
+docker pull ghcr.io/derammeng/shadow-dream:latest
+```
+
+想固定版本时，在 `.env` 里把 `SHADOWDREAM_IMAGE` 改成对应标签再 `docker compose pull && docker compose up -d`。
 
 ## 快速开始
 
@@ -17,12 +35,19 @@ Windows 原生 Docker 容器里跑 QQ Electron 未做验证，建议使用 Linux
 
 ```bash
 cp .env.example .env
-# 按需修改 .env 里的端口和 WebUI token
-docker compose up -d --build
+# 按需修改 .env 里的端口、WebUI token；默认镜像为 ghcr.io/derammeng/shadow-dream:latest
+docker compose pull
+docker compose up -d
 docker compose logs -f
 ```
 
-首次构建会安装依赖、构建插件、装 QQNT / LiteLoaderQQNT / Xvfb，然后启动 QQ。日志里会打印：
+`docker compose pull` 拉取预构建镜像，随后启动容器。想从本地源码构建或修改过 Dockerfile 时改用：
+
+```bash
+docker compose up -d --build
+```
+
+预构建镜像已装好 QQNT / LiteLoaderQQNT / Xvfb；本地构建则会在构建阶段安装依赖、构建插件并装好这些组件。首次启动会准备工作目录、生成配置并启动 QQ，日志里会打印：
 
 ```text
 [shadowdream] WebUI: http://<宿主机地址>:3000/webui/
@@ -46,6 +71,7 @@ WS:   ws://<宿主机>:3001
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
+| `SHADOWDREAM_IMAGE` | `ghcr.io/derammeng/shadow-dream:latest` | 使用的镜像；可改成版本标签、`sha-*` 或本地 `shadowdream:local` |
 | `SHADOWDREAM_HTTP_PORT` | `3000` | 宿主机上的 HTTP / WebUI 端口，映射到容器 `3000` |
 | `SHADOWDREAM_WS_PORT` | `3001` | 宿主机上的正向 WebSocket 端口，映射到容器 `3001` |
 | `SHADOWDREAM_WEBUI_TOKEN` | 空 | WebUI 登录 token；留空时首次启动随机生成并写入配置，之后在日志里重复打印 |
@@ -62,6 +88,8 @@ SHADOWDREAM_WS_PORT=3101
 `SHADOWDREAM_WEBUI_TOKEN` 修改后执行 `docker compose up -d` 使配置重新生成并重启容器。
 
 ## QQ 安装包
+
+使用预构建镜像时不需要关心本节；只有从源码构建或自制镜像时才需要选择 QQ 安装包。
 
 Dockerfile 的构建阶段按以下顺序选包：
 
@@ -129,15 +157,38 @@ data/
 
 ## 升级
 
+使用预构建镜像时：
+
 ```bash
-# 更新源码后
+docker compose pull
+docker compose up -d
+docker compose logs -f
+```
+
+从本地源码构建时：
+
+```bash
 docker compose up -d --build
 docker compose logs -f
 ```
 
-升级会重建镜像并更新插件代码；`./data` 里的配置、登录态和账号不会丢。如果 QQ 升级导致容器内旧版本不兼容，可在 `docker compose down` 后删除 `data/home/.config/QQ` 重新扫码，或把新 AppImage 放进 `docker/qq/QQ.AppImage` 重新构建。
+升级会拉取/重建镜像并更新插件代码；`./data` 里的配置、登录态和账号不会丢。如果 QQ 升级导致容器内旧版本不兼容，可在 `docker compose down` 后删除 `data/home/.config/QQ` 重新扫码，或把新 AppImage 放进 `docker/qq/QQ.AppImage` 重新构建。
+
+## 镜像发布（维护者）
+
+- `.github/workflows/docker-image.yml` 在推送到 `main`、推送 `v*` 标签或手动 `workflow_dispatch` 时触发；路径过滤只覆盖 Docker 构建相关文件。
+- 镜像地址为 `ghcr.io/<仓库 owner>/shadow-dream`，标签包含 `latest`、`main`、`<package.json 版本>` 与 `sha-<短提交>`。
+- 工作流使用内置 `GITHUB_TOKEN` 登录 GHCR 并尝试把容器包设为公开；如果 GitHub 拒绝自动修改可见性，需要在仓库的 Packages 页面手动把该容器包设为 Public，否则外部 `docker pull` 会返回 `unauthorized`。
+- 构建参数 `QQ_URL` 默认指向可用的 Linux QQ 3.2.32 AppImage 归档；若该地址失效，可在仓库 Settings → Variables 设置 `SHADOWDREAM_QQ_URL` 覆盖，或设置 `SHADOWDREAM_LITELOADER_URL` 覆盖 LiteLoaderQQNT 地址。
 
 ## 常见问题
+
+### `docker pull ghcr.io/derammeng/shadow-dream` 失败（404 / denied / unauthorized）
+
+- 确认标签存在：`docker manifest inspect ghcr.io/derammeng/shadow-dream:latest`；
+- 预构建镜像只支持 `linux/amd64`；ARM 主机请从源码构建（`docker compose up -d --build`）并准备对应架构的 QQ 安装包；
+- 若容器包暂时是私有的，先 `docker login ghcr.io`，或在仓库 Packages 页面将其设为 Public；
+- 访问 `ghcr.io` 较慢时可为 Docker 配置镜像加速或代理；`SHADOWDREAM_QQ_URL` 等构建参数只影响 `--build`，不会改变预构建镜像内容。
 
 ### 构建失败：QQ 官方链接 404 / 下载超时
 
@@ -178,18 +229,25 @@ docker compose ps
 
 ## 手动 docker 命令
 
-不使用 compose 也可以：
+不使用 compose 也可以直接运行预构建镜像：
 
 ```bash
-docker build -t shadowdream:local .
+docker pull ghcr.io/derammeng/shadow-dream:latest
 docker run -d --name shadowdream \
   --restart unless-stopped \
   --init --shm-size=1g \
   -p 3000:3000 -p 3001:3001 \
   -e SHADOWDREAM_WEBUI_TOKEN='你的token' \
   -v "$PWD/data:/data" \
-  shadowdream:local
+  ghcr.io/derammeng/shadow-dream:latest
 docker logs -f shadowdream
+```
+
+本地构建后运行：
+
+```bash
+docker build -t shadowdream:local .
+# 把上面 docker run 的镜像名换成 shadowdream:local
 ```
 
 本地 `docker/qq/QQ.AppImage` 的自动识别依赖 BuildKit（当前 Docker 默认）；用旧版构建器时请通过 `SHADOWDREAM_QQ_URL` 指定包地址，或直接放进构建上下文以外的方式安装后自行挂载 `/opt/QQ`。

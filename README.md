@@ -135,17 +135,18 @@ Windows 用 `start-shadowdream.bat --check-update` / `--update`。更新会保�
 
 ## Docker 部署（可选）
 
-Linux 主机（或 Docker Desktop 的 Linux 容器模式）可以直接用 Docker 跑完整套 **Xvfb + QQNT + LiteLoaderQQNT + Shadow Dream**，不用手工安装 QQ、插件和图形依赖：
+Linux 主机（或 Docker Desktop 的 Linux 容器模式）可以直接用 Docker 跑完整套 **Xvfb + QQNT + LiteLoaderQQNT + Shadow Dream**，不用手工安装 QQ、插件和图形依赖。仓库每次推送到 `main` 都会自动构建 `linux/amd64` 预构建镜像并发布到 GHCR，直接拉取即可：
 
 ```bash
-cp .env.example .env          # 可选：修改宿主机端口 / WebUI token
-docker compose up -d --build
+cp .env.example .env          # 可选：修改宿主机端口 / WebUI token / 镜像标签
+docker compose pull           # 拉取 ghcr.io/derammeng/shadow-dream:latest
+docker compose up -d
 docker compose logs -f        # 查看 WebUI 地址、token 和 QQ 登录状态
 ```
 
-默认映射 `3000`（HTTP / WebUI）和 `3001`（WebSocket）；同一台机器已有 SnowLuma 占用时在 `.env` 改成 `3100` / `3101` 即可。配置、QQ 登录态和账号都持久化在 `./data`。
+也可以从本地源码构建：`docker compose up -d --build`。默认映射 `3000`（HTTP / WebUI）和 `3001`（WebSocket）；同一台机器已有 SnowLuma 占用时在 `.env` 改成 `3100` / `3101` 即可。配置、QQ 登录态和账号都持久化在 `./data`。
 
-QQ 官方下载链接不可用或想固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage` 再构建，或在 `.env` 里设置 `SHADOWDREAM_QQ_URL`。完整说明（端口、数据目录、升级、排故）见 [docs/docker.md](docs/docker.md) 与 [Docker 部署](https://derammeng.github.io/Shadow-Dream/guide/docker)。
+预构建镜像 `ghcr.io/derammeng/shadow-dream:latest`，也可用版本标签（如 `:0.5.0`）或 `:sha-<短提交>` 固定版本。本地构建时 QQ 官方下载链接不可用或想固定版本，可把 AppImage 放到 `docker/qq/QQ.AppImage` 再构建，或在 `.env` 里设置 `SHADOWDREAM_QQ_URL`。完整说明（镜像标签、端口、数据目录、升级、排故）见 [docs/docker.md](docs/docker.md) 与 [Docker 部署](https://derammeng.github.io/Shadow-Dream/guide/docker)。
 
 ## 快速开始（不需要 QQ）
 

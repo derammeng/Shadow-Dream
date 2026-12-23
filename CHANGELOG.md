@@ -8,12 +8,13 @@
 
 - **Docker 部署（可选安装方式）**
   - 新增 `Dockerfile`：Node 22 构建阶段执行 `npm ci && npm run build`；Ubuntu 24.04 运行阶段安装 Xvfb、QQNT / GTK / Qt 运行库与 LiteLoaderQQNT，把插件同步进持久化 profile，单容器提供 Xvfb + QQNT + LiteLoaderQQNT + Shadow Dream。
-  - 新增 `docker-compose.yml`：`docker compose up -d --build` 启动，默认映射 `3000`（HTTP / WebUI）与 `3001`（WebSocket），宿主机端口可用 `.env` 的 `SHADOWDREAM_HTTP_PORT` / `SHADOWDREAM_WS_PORT` 覆盖；`./data:/data` 持久化插件配置、账号文件和 QQ 登录态；支持 `SHADOWDREAM_WEBUI_TOKEN`、`restart: unless-stopped`、`init`、`shm_size: 1gb`、日志轮转与 `/health` 健康检查。
+  - **预构建镜像（GHCR）**：新增 `.github/workflows/docker-image.yml`，推送到 `main`、发布 `v*` 标签或手动 `workflow_dispatch` 时自动构建并推送 `linux/amd64` 镜像到 `ghcr.io/derammeng/shadow-dream`（标签 `latest` / `main` / `<package.json 版本>` / `sha-<短提交>`）；默认用可访问的 Linux QQ 3.2.32 AppImage 归档构建，支持仓库变量 `SHADOWDREAM_QQ_URL` / `SHADOWDREAM_LITELOADER_URL` 覆盖，并在工作流内尝试把容器包设为公开。
+  - 新增 `docker-compose.yml`：默认镜像为 `${SHADOWDREAM_IMAGE:-ghcr.io/derammeng/shadow-dream:latest}`，可 `docker compose pull && docker compose up -d` 直接拉取预构建镜像启动，也可 `docker compose up -d --build` 从本地源码构建；默认映射 `3000`（HTTP / WebUI）与 `3001`（WebSocket），宿主机端口可用 `.env` 的 `SHADOWDREAM_HTTP_PORT` / `SHADOWDREAM_WS_PORT` 覆盖；`./data:/data` 持久化插件配置、账号文件和 QQ 登录态；支持 `SHADOWDREAM_WEBUI_TOKEN`、`restart: unless-stopped`、`init`、`shm_size: 1gb`、日志轮转与 `/health` 健康检查。
   - 新增 `docker/entrypoint.sh`：首次启动从示例生成容器配置（`backend.type = "qqnt"`、HTTP/WS 监听 `0.0.0.0`、启用 WebUI；token 优先环境变量，否则保留已有配置，再否则随机生成并打印），每次启动把镜像内插件同步到 `/data/profile/plugins/shadowdream`，不清空已有配置与登录态。
   - 构建时对 LiteLoaderQQNT 的 `store.js` 做一行兼容替换（`dirent.path` → `(dirent.parentPath || dirent.path)`）：新版 Electron 内置 Node 已移除 `Dirent.path`，否则插件扫描会因 `path.join(undefined, ...)` 崩溃，启动阶段无法进入登录页。
   - `scripts/start-qq-headless.sh` 启动 Xvfb 前会清理 PID 已不存在的 `/tmp/.X99-lock` 残留（容器内 `/tmp` 不随进程退出清空），避免容器重启后因 `Server is already active for display 99` 导致 QQ 无显示而退出；该处理对非 Docker 无头启动同样有效。
   - **QQ 安装包来源与离线构建**：`SHADOWDREAM_QQ_URL`（deb / rpm / AppImage）> 仓库内 `docker/qq/QQ.AppImage` > QQ 官方下载页；LiteLoaderQQNT 同样支持 `SHADOWDREAM_LITELOADER_URL` > 仓库内 `docker/liteloader/LiteLoaderQQNT.tar.gz` > GitHub 源码包。两个本地缓存目录均被 `.gitignore` 忽略，通过 BuildKit 绑定挂载只用于构建阶段，不进入最终镜像。
-  - 新增 `.env.example`、`.dockerignore`；文档新增 [docs/docker.md](docs/docker.md) 与文档站 `/guide/docker`，README / INSTALL / headless / linux / 安装指南补充 Docker 入口、端口冲突、数据目录、升级与排故。
+  - 新增 `.env.example`（含 `SHADOWDREAM_IMAGE`）、`.dockerignore`；文档新增 [docs/docker.md](docs/docker.md) 与文档站 `/guide/docker`，README / INSTALL / headless / linux / 安装指南补充 Docker 入口、预构建镜像标签与拉取方式、端口冲突、数据目录、升级与排故。
 - **`scripts/install.mjs` 支持 AppImage 安装包**
   - `--install-qq` / `--qq-url` 新增 `.AppImage`：赋予执行权限后通过 `--appimage-extract` 解包到 `--qq-dir`（默认 `/opt/QQ`），不依赖 FUSE；仍支持 deb / rpm，`file://` 地址可直接由 curl 读取。
   - 帮助与错误提示同步为 deb / rpm / AppImage；官方下载页仍优先解析 deb。

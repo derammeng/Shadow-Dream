@@ -131,15 +131,16 @@ curl -fsSL https://你的镜像/bootstrap.sh | bash -s -- \
 
 ## Docker 部署（可选）
 
-不想在宿主机上手工装 Node、QQ、LiteLoaderQQNT 和 Xvfb，可以用 Docker 一个容器跑完整套（含 WebUI 和登录二维码）：
+不想在宿主机上手工装 Node、QQ、LiteLoaderQQNT 和 Xvfb，可以用 Docker 一个容器跑完整套（含 WebUI 和登录二维码）。直接拉取 GitHub Container Registry 上的预构建 `linux/amd64` 镜像即可：
 
 ```bash
 cp .env.example .env          # 可选：修改宿主机端口 / WebUI token
-docker compose up -d --build
+docker compose pull           # 拉取 ghcr.io/derammeng/shadow-dream:latest
+docker compose up -d
 docker compose logs -f
 ```
 
-默认映射 `3000`（HTTP / WebUI）与 `3001`（WebSocket）；配置、QQ 登录态和账号都保存在 `./data`。官方下载地址不可用或要固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage`，或在 `.env` 设置 `SHADOWDREAM_QQ_URL`。详见 [Docker 部署](/guide/docker)。
+也可以 `docker compose up -d --build` 从本地源码构建。默认映射 `3000`（HTTP / WebUI）与 `3001`（WebSocket）；配置、QQ 登录态和账号都保存在 `./data`。本地构建时官方下载地址不可用或要固定版本，可把 AppImage 放到 `docker/qq/QQ.AppImage`，或在 `.env` 设置 `SHADOWDREAM_QQ_URL`。详见 [Docker 部署](/guide/docker)。
 
 ## 环境要求
 

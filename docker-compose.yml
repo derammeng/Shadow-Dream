@@ -1,6 +1,8 @@
 # Shadow Dream Docker 部署（QQNT + LiteLoaderQQNT 无头运行）。
 #
-#   docker compose up -d --build
+#   docker compose pull        # 拉取预构建镜像 ghcr.io/derammeng/shadow-dream:latest
+#   docker compose up -d
+#   docker compose up -d --build   # 或从本地源码构建
 #   docker compose logs -f
 #
 # 可复制 .env.example 为 .env 后修改端口和 WebUI token。
@@ -11,7 +13,7 @@ services:
       args:
         QQ_URL: ${SHADOWDREAM_QQ_URL:-}
         LITELOADER_URL: ${SHADOWDREAM_LITELOADER_URL:-}
-    image: shadowdream:local
+    image: ${SHADOWDREAM_IMAGE:-ghcr.io/derammeng/shadow-dream:latest}
     container_name: shadowdream
     restart: unless-stopped
     init: true

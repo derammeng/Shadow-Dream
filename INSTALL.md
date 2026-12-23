@@ -105,17 +105,19 @@ curl -fsSL https://你的镜像/bootstrap.sh | bash -s -- \
 
 ## Docker 部署（可选）
 
-如果目标机器有 Docker Engine + Compose v2，推荐直接用容器运行完整的无头 QQNT，不需要在宿主机安装 Node、QQ 或 Xvfb：
+如果目标机器有 Docker Engine + Compose v2，推荐直接拉取预构建镜像运行完整的无头 QQNT，不需要在宿主机安装 Node、QQ 或 Xvfb：
 
 ```bash
-cp .env.example .env          # 可选：修改 SHADOWDREAM_HTTP_PORT / SHADOWDREAM_WS_PORT / SHADOWDREAM_WEBUI_TOKEN
-docker compose up -d --build
+cp .env.example .env          # 可选：修改端口、WebUI token 或镜像标签
+docker compose pull           # 拉取 ghcr.io/derammeng/shadow-dream:latest
+docker compose up -d
 docker compose logs -f
 ```
 
+- 预构建镜像 `ghcr.io/derammeng/shadow-dream:latest`（`linux/amd64`），推送到 `main` 后由 GitHub Actions 自动更新；也可以 `docker compose up -d --build` 从本地源码构建。
 - 首次启动日志会打印 WebUI 地址和 token；QQ 登录态、插件配置、账号都保存在 `./data`。
 - 默认映射 `3000` / `3001`；与 SnowLuma 等共用宿主机时在 `.env` 改成 `3100` / `3101` 等空闲端口。
-- 构建时默认读 QQ 官方下载页；链接失效或要固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage`（不入 git），或在 `.env` 设置 `SHADOWDREAM_QQ_URL`（deb / rpm / AppImage）。
+- 本地构建时默认读 QQ 官方下载页；链接失效或要固定版本时，把 AppImage 放到 `docker/qq/QQ.AppImage`（不入 git），或在 `.env` 设置 `SHADOWDREAM_QQ_URL`（deb / rpm / AppImage）。
 
 完整参数、数据目录、升级和排故见 [docs/docker.md](docs/docker.md)。
 
